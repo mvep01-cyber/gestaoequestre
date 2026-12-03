@@ -1017,6 +1017,70 @@ $$;
 create index if not exists arquivos_tenant_tipo_idx
   on public.arquivos (tenant_id, tipo, created_at desc);
 
+-- Logo do CTE/Haras: um arquivo por cadastro, vinculado ao cadastro e ao tenant.
+alter table public.arquivos
+  add column if not exists cadastro_cte_haras_id uuid;
+
+do $$
+declare
+  old_check record;
+begin
+  for old_check in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.arquivos'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) like '%EQUINO%'
+      and conname not in ('arquivos_tipo_valido_check', 'arquivos_vinculo_check')
+  loop
+    execute format('alter table public.arquivos drop constraint %I', old_check.conname);
+  end loop;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.arquivos'::regclass
+      and conname = 'arquivos_tipo_valido_check'
+  ) then
+    alter table public.arquivos
+      add constraint arquivos_tipo_valido_check
+      check (tipo in ('EQUINO', 'COMPROVANTE', 'LOGO_CTE_HARAS'));
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.arquivos'::regclass
+      and conname = 'arquivos_vinculo_check'
+  ) then
+    alter table public.arquivos
+      add constraint arquivos_vinculo_check
+      check (
+        (tipo = 'EQUINO' and equino_id is not null
+          and lancamento_id is null and cadastro_cte_haras_id is null)
+        or (tipo = 'COMPROVANTE' and lancamento_id is not null
+          and equino_id is null and cadastro_cte_haras_id is null)
+        or (tipo = 'LOGO_CTE_HARAS' and cadastro_cte_haras_id is not null
+          and equino_id is null and lancamento_id is null)
+      );
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.arquivos'::regclass
+      and conname = 'arquivos_cadastro_tenant_fk'
+  ) then
+    alter table public.arquivos
+      add constraint arquivos_cadastro_tenant_fk
+      foreign key (cadastro_cte_haras_id, tenant_id)
+      references public.cadastros_cte_haras (id, tenant_id)
+      on delete cascade;
+  end if;
+end
+$$;
+
+create unique index if not exists arquivos_logo_cadastro_unique
+  on public.arquivos (cadastro_cte_haras_id)
+  where tipo = 'LOGO_CTE_HARAS';
+
 create or replace function public.app_update_bank_balance()
 returns trigger
 language plpgsql

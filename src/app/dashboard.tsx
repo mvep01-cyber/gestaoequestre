@@ -220,7 +220,7 @@ type DashboardProps = {
   demo: boolean;
   role: string;
   clientRegistrationType?: "CTE" | "HARAS" | null;
-  clientRegistration?: { id: string; nome: string };
+  clientRegistration?: { id: string; nome: string; logoUrl?: string | null };
   globalAdmin?: boolean;
   selectedTenantId?: string;
   adminFinanceConfigured?: boolean;
@@ -733,6 +733,7 @@ export function Dashboard({
     role === "SUPER_ADMIN" ? "admin" : role === "CLIENTE" ? "horses" : "home",
   );
   const [demoHorses, setDemoHorses] = useState(initialHorses);
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const horses = demo ? demoHorses : initialHorses;
   const [createdReproductionRecipients, setCreatedReproductionRecipients] =
     useState<ReproductionRecipientOption[]>([]);
@@ -2865,9 +2866,28 @@ export function Dashboard({
     }
   }
 
+  const clientLogoUrl =
+    isClientAccount && clientRegistration?.logoUrl && clientRegistration.logoUrl !== failedLogoUrl
+      ? clientRegistration.logoUrl
+      : null;
+
   return (
     <div className={`app-shell${(isAdmin || isClientAccount) && activeSection === "finance" ? " app-shell--fit" : ""}`}>
-      <aside className="sidebar">
+      <aside className={`sidebar${clientLogoUrl ? " sidebar--client-logo" : ""}`}>
+        {clientLogoUrl && (
+          <div className="client-logo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={clientLogoUrl}
+              alt={`Logo de ${clientRegistration?.nome ?? "CTE/Haras"}`}
+              ref={(image) => {
+                // O erro pode ocorrer antes da hidratação, quando onError ainda não está ligado.
+                if (image?.complete && image.naturalWidth === 0) setFailedLogoUrl(clientLogoUrl);
+              }}
+              onError={() => setFailedLogoUrl(clientLogoUrl)}
+            />
+          </div>
+        )}
         <div className="brand-lockup">
           <div className="brand-mark">CV</div>
           <div>

@@ -78,6 +78,31 @@ input:focus-visible {
   gap: 11px;
 }
 
+.client-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.client-logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.sidebar--client-logo {
+  padding-top: 20px;
+}
+
+.sidebar--client-logo .tenant-card {
+  margin-top: 22px;
+}
+
 .brand-mark {
   display: grid;
   width: 43px;
@@ -1675,6 +1700,53 @@ input:focus-visible {
   content: none;
 }
 
+.registration-logo-field {
+  display: grid;
+  gap: 8px;
+}
+
+.registration-logo-field input[type="file"] {
+  min-height: auto;
+  padding: 10px;
+}
+
+.registration-logo-field small {
+  color: var(--muted, #667267);
+  font-size: 12px;
+}
+
+.registration-logo-preview {
+  max-width: 100%;
+  max-height: 96px;
+  justify-self: start;
+  padding: 6px;
+  border: 1px solid #dfe3da;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.registration-logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.registration-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.registration-logo-thumb {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
+}
+
 .client-form .checkbox-label input {
   width: auto;
   min-height: auto;
@@ -2700,6 +2772,11 @@ input:focus-visible {
   }
 
   .brand-lockup {
+    margin-bottom: 10px;
+  }
+
+  .client-logo {
+    height: 44px;
     margin-bottom: 10px;
   }
 

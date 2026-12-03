@@ -21,7 +21,29 @@ export type CteHarasRegistration = {
   data_inicio: string | null;
   data_fim: string | null;
   login_email?: string | null;
+  logo_url?: string | null;
 };
+
+const maxLogoBytes = 5 * 1024 * 1024;
+const logoMimeTypes = ["image/jpeg", "image/png", "image/webp"];
+
+function isAcceptedLogo(file: File) {
+  return logoMimeTypes.includes(file.type) || /\.(jfif|jpe?g|png|webp)$/i.test(file.name);
+}
+
+function readPreview(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function readError(response: Response, fallback: string) {
+  const payload: unknown = await response.json().catch(() => null);
+  return isRecord(payload) && typeof payload.error === "string" ? payload.error : fallback;
+}
 
 type FormState = {
   id: string;
@@ -107,10 +129,73 @@ export function CteHarasRegistrations({
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
   const [demoRegistrations, setDemoRegistrations] = useState(registrations);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [currentLogo, setCurrentLogo] = useState<string | null>(null);
+  const [removeLogo, setRemoveLogo] = useState(false);
+  const [logoInputKey, setLogoInputKey] = useState(0);
   const filtered = (demo ? demoRegistrations : registrations).filter((item) =>
     [item.tipo_cadastro, item.nome, item.documento, item.telefone_whatsapp]
       .join(" ").toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")),
   );
+
+  function resetLogo(current: string | null = null) {
+    setLogoFile(null);
+    setLogoPreview(null);
+    setRemoveLogo(false);
+    setCurrentLogo(current);
+    setLogoInputKey((key) => key + 1);
+  }
+
+  function openForm(next: FormState, current: string | null = null) {
+    setFeedback("");
+    resetLogo(current);
+    setForm(next);
+  }
+
+  function closeForm() {
+    setForm(null);
+    resetLogo();
+  }
+
+  async function chooseLogo(file: File | null) {
+    setFeedback("");
+    if (!file) return;
+    if (!isAcceptedLogo(file)) {
+      setFeedback("Formato inválido. Envie uma imagem JPEG, PNG ou WebP.");
+      setLogoInputKey((key) => key + 1);
+      return;
+    }
+    if (file.size < 1 || file.size > maxLogoBytes) {
+      setFeedback(file.size < 1 ? "A imagem está vazia." : "A imagem deve ter no máximo 5 MB.");
+      setLogoInputKey((key) => key + 1);
+      return;
+    }
+    try {
+      setLogoPreview(await readPreview(file));
+      setLogoFile(file);
+      setRemoveLogo(false);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Não foi possível ler a imagem.");
+    }
+  }
+
+  async function syncLogo(registrationId: string) {
+    if (logoFile) {
+      const data = new FormData();
+      data.append("cadastroId", registrationId);
+      data.append("file", logoFile);
+      const response = await fetch("/api/cte-haras-logo", { method: "POST", body: data });
+      if (!response.ok) throw new Error(await readError(response, "Não foi possível enviar a imagem."));
+    } else if (removeLogo && currentLogo) {
+      const response = await fetch("/api/cte-haras-logo", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cadastroId: registrationId }),
+      });
+      if (!response.ok) throw new Error(await readError(response, "Não foi possível remover a imagem."));
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -137,13 +222,14 @@ export function CteHarasRegistrations({
         data_inicio: form.data_inicio,
         data_fim: form.data_fim,
         login_email: form.login_email || null,
+        logo_url: logoPreview ?? (removeLogo ? null : currentLogo),
       };
       setDemoRegistrations((current) =>
         form.id
           ? current.map((item) => item.id === form.id ? registration : item)
           : [...current, registration],
       );
-      setForm(null);
+      closeForm();
       setFeedback(form.id ? "Cadastro CTE/Haras atualizado." : "Cadastro CTE/Haras criado.");
       return;
     }
@@ -157,7 +243,20 @@ export function CteHarasRegistrations({
       if (!isRecord(result) || !isRecord(result.registration) || typeof result.registration.id !== "string") {
         throw new Error("O servidor não confirmou o cadastro.");
       }
-      setForm(null);
+      const registrationId = result.registration.id;
+      try {
+        await syncLogo(registrationId);
+      } catch (logoError) {
+        // O cadastro já existe: o formulário passa a ser de alteração para a nova tentativa não duplicá-lo.
+        console.error("Falha ao salvar o logo do CTE/Haras:", logoError);
+        setForm({ ...form, id: registrationId });
+        setFeedback(`Cadastro salvo, mas a imagem não foi gravada: ${
+          logoError instanceof Error ? logoError.message : "tente novamente."
+        } Selecione a imagem e salve de novo.`);
+        router.refresh();
+        return;
+      }
+      closeForm();
       setFeedback(form.id ? "Cadastro CTE/Haras atualizado." : "Cadastro CTE/Haras criado.");
       router.refresh();
     } catch (error) {
@@ -215,7 +314,7 @@ export function CteHarasRegistrations({
           <span className="sr-only">Buscar cadastro CTE/Haras</span>
           <input type="search" placeholder="Buscar por tipo, nome, documento ou telefone" value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>
-        <button className="button button-primary" onClick={() => { setFeedback(""); setForm(emptyForm); }}>
+        <button className="button button-primary" onClick={() => openForm(emptyForm)}>
           <Plus size={20} /> Novo cadastro
         </button>
       </div>
@@ -232,11 +331,19 @@ export function CteHarasRegistrations({
             <tbody>{filtered.map((registration) => (
               <tr key={registration.id}>
                 <td>{registration.tipo_cadastro === "CTE" ? "CTE" : "Haras"}</td>
-                <td>{registration.nome}</td><td>{registration.telefone_whatsapp || "—"}</td>
+                <td>
+                  <div className="registration-name-cell">
+                    {registration.logo_url && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className="registration-logo-thumb" src={registration.logo_url} alt={`Logo de ${registration.nome}`} />
+                    )}
+                    {registration.nome}
+                  </div>
+                </td><td>{registration.telefone_whatsapp || "—"}</td>
                 <td>{registration.data_inicio ? new Date(`${registration.data_inicio.slice(0, 10)}T00:00:00`).toLocaleDateString("pt-BR") : "—"}</td>
                 <td>{registration.numero_socio_abccmm ?? "—"}</td><td>{registration.login_email || "Não gerado"}</td>
                 <td><div className="client-row-actions">
-                  <button className="button button-secondary" disabled={saving} onClick={() => { setFeedback(""); setForm(toForm(registration)); }}>Alterar</button>
+                  <button className="button button-secondary" disabled={saving} onClick={() => openForm(toForm(registration), registration.logo_url ?? null)}>Alterar</button>
                   <button className="button button-quiet" disabled={saving} onClick={() => void remove(registration)}>Excluir</button>
                 </div></td>
               </tr>
@@ -245,11 +352,11 @@ export function CteHarasRegistrations({
         </div>
       )}
       {form && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setForm(null); }}>
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) closeForm(); }}>
           <section className="modal-card client-modal-card" role="dialog" aria-modal="true" aria-labelledby="registration-form-title">
             <div className="modal-heading">
               <div><span className="eyebrow">{form.id ? "Atualização cadastral" : "Novo cadastro"}</span><h2 id="registration-form-title">{form.id ? "Editar cadastro CTE/Haras" : "Novo cadastro CTE/Haras"}</h2></div>
-              <button type="button" className="icon-button" aria-label="Fechar" disabled={saving} onClick={() => setForm(null)}><X size={22} /></button>
+              <button type="button" className="icon-button" aria-label="Fechar" disabled={saving} onClick={closeForm}><X size={22} /></button>
             </div>
             <form className="client-form" onSubmit={(event) => void submit(event)}>
               <label htmlFor="registration-type">Tipo do cadastro</label>
@@ -277,9 +384,23 @@ export function CteHarasRegistrations({
                     step={field.type === "number" ? "any" : undefined} required value={form[field.key]} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} placeholder={field.placeholder} />
                 </Fragment>
               ))}
+              <label htmlFor="registration-logo" className="optional-field">Logo do CTE/Haras (opcional)</label>
+              <div className="registration-logo-field">
+                {(logoPreview || (currentLogo && !removeLogo)) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="registration-logo-preview" src={logoPreview ?? currentLogo ?? ""} alt={`Prévia do logo de ${form.nome || "CTE/Haras"}`} />
+                )}
+                <input key={logoInputKey} id="registration-logo" type="file" accept="image/jpeg,image/png,image/webp,.jfif" disabled={saving} onChange={(event) => void chooseLogo(event.target.files?.[0] ?? null)} />
+                <small>JPEG, PNG ou WebP, até 5 MB. Sem logo, o painel mostra apenas a marca Campo Vivo.</small>
+                <div className="registration-logo-actions">
+                  {logoFile && <button type="button" className="button button-quiet" disabled={saving} onClick={() => { setLogoFile(null); setLogoPreview(null); setLogoInputKey((key) => key + 1); }}>Descartar imagem escolhida</button>}
+                  {!logoFile && currentLogo && !removeLogo && <button type="button" className="button button-quiet" disabled={saving} onClick={() => setRemoveLogo(true)}>Remover logo atual</button>}
+                  {!logoFile && currentLogo && removeLogo && <button type="button" className="button button-quiet" disabled={saving} onClick={() => setRemoveLogo(false)}>Manter logo atual</button>}
+                </div>
+              </div>
               {feedback && <p className="client-form-error" role="alert">{feedback}</p>}
               <div className="modal-actions">
-                <button type="button" className="button button-quiet" disabled={saving} onClick={() => setForm(null)}>Cancelar</button>
+                <button type="button" className="button button-quiet" disabled={saving} onClick={closeForm}>Cancelar</button>
                 <button className="button button-primary" disabled={saving}><Plus size={19} /> {saving ? "Salvando..." : "Salvar cadastro"}</button>
               </div>
             </form>

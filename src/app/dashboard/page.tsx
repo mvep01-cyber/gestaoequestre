@@ -3,6 +3,7 @@ import { Dashboard, type HorseProductLink, type HorseProductOption } from "@/app
 import type { AdminFinanceEntry, AdminFinanceRegistration } from "@/app/admin-finance";
 import type { TrainingRecord, TreatmentRecord } from "@/app/care-schedule";
 import { getCurrentUser, isTenantAvailable } from "@/lib/current-user";
+import { loadLogoUrls } from "@/lib/cte-haras-logo";
 import { productTodaySql } from "@/lib/product-dates";
 import {
   getAdminFinancePool,
@@ -100,6 +101,7 @@ type BillingOwner = {
 type CteHarasRegistration = BillingOwner & {
   tipo_cadastro: "CTE" | "HARAS";
   login_email?: string | null;
+  logo_url?: string | null;
 };
 
 type PixAccount = {
@@ -529,12 +531,20 @@ export default async function DashboardPage({
       ),
     ]);
 
+    const clientLogoUrl = user.tenant_id
+      ? (await loadLogoUrls(pool, user.tenant_id)).get(user.cadastro_cte_haras_id) ?? null
+      : null;
+
     return (
       <Dashboard
         demo={false}
         role={user.perfil}
         clientRegistrationType={user.tipo_cadastro}
-        clientRegistration={{ id: user.cadastro_cte_haras_id, nome: user.cadastro_cte_haras_nome }}
+        clientRegistration={{
+          id: user.cadastro_cte_haras_id,
+          nome: user.cadastro_cte_haras_nome,
+          logoUrl: clientLogoUrl,
+        }}
         plan={tenantPlan}
         tenantName={tenantName}
         horses={horseResult.rows}
@@ -618,6 +628,10 @@ export default async function DashboardPage({
           [tenantId],
         )
       : Promise.resolve({ rows: [] as CteHarasRegistration[] });
+  const logoUrls =
+    user.perfil === "ADMIN" && tenantId
+      ? await loadLogoUrls(pool, tenantId)
+      : new Map<string, string>();
   const localDay = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
@@ -911,6 +925,7 @@ export default async function DashboardPage({
       }))}
       cteHarasRegistrations={cteHarasRegistrationsResult.rows.map((registration) => ({
         ...registration,
+        logo_url: logoUrls.get(registration.id) ?? null,
         numero_socio_abccmm:
             registration.numero_socio_abccmm === null
               ? null

@@ -1,6 +1,7 @@
 import { getCurrentUser, isTenantAvailable } from "@/lib/current-user";
 import { isValidCpf } from "@/lib/brazilian-documents";
 import { getPool } from "@/lib/db";
+import { removeStoredFile } from "@/lib/cte-haras-logo";
 import { productTodaySql } from "@/lib/product-dates";
 import { isSameOrigin } from "@/lib/request-security";
 import { isHttpUrl } from "@/lib/url";
@@ -2606,6 +2607,18 @@ export async function POST(request: Request) {
         if (!isUuid(body.id)) {
           return errorResponse("Cadastro inválido.", 400);
         }
+        // O registro do logo é removido em cascata; o arquivo precisa ser apagado à parte.
+        let logoPath: string | null = null;
+        try {
+          const logo = await pool.query<{ caminho: string }>(
+            `select caminho from public.arquivos
+             where tipo = 'LOGO_CTE_HARAS' and cadastro_cte_haras_id = $1 and tenant_id = $2`,
+            [body.id, tenantId],
+          );
+          logoPath = logo.rows[0]?.caminho ?? null;
+        } catch (error) {
+          console.error("Falha ao consultar o logo do cadastro:", error);
+        }
         const result = await pool.query(
           `delete from public.cadastros_cte_haras
            where id = $1 and tenant_id = $2
@@ -2615,6 +2628,7 @@ export async function POST(request: Request) {
         if (!result.rowCount) {
           return errorResponse("Cadastro não encontrado.", 404);
         }
+        await removeStoredFile(logoPath);
         return Response.json({ deleted: true });
       }
 

@@ -42,6 +42,9 @@ export async function GET(
   if (!fileRecord) {
     return Response.json({ error: "Arquivo não encontrado." }, { status: 404 });
   }
+  if (fileRecord.tipo === "LOGO_CTE_HARAS") {
+    return Response.json({ error: "Arquivo não encontrado." }, { status: 404 });
+  }
   if (fileRecord.tipo === "COMPROVANTE") {
     if (!isClientAccount || !fileRecord.lancamento_id) {
       return Response.json({ error: "Arquivo não encontrado." }, { status: 404 });

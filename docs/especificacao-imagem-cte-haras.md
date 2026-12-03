@@ -1,6 +1,6 @@
 # Especificação: imagem do CTE/Haras
 
-**Situação:** proposta para avaliação; funcionalidade ainda não implementada.
+**Situação:** implementada. Decisões adotadas: logo exibido junto à marca Campo Vivo na barra lateral do CLIENTE (com fallback para a marca padrão), limite de 5 MB, formatos JPEG/PNG/WebP validados pelo conteúdo no servidor (inclui `.jfif` com JPEG válido) e ADMIN pode substituir e remover. A migração está em `database/schema.sql` (`npm run db:setup`, idempotente); os arquivos ficam em `storage/uploads` (volume persistente em produção) e são lidos pela rota autenticada `/api/cte-haras-logo/{cadastroId}`.
 
 ## Objetivo e escopo
 
