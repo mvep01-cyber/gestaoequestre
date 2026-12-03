@@ -2558,64 +2558,64 @@ export function Dashboard({
 
   function renderFinance() {
     return (
-      <div className="finance-page">
-        <CteHarasFinance
-          demo={demo}
-          entries={initialFinanceEntries}
-          accounts={pixAccounts}
-          clients={clients.map((client) => ({ id: client.id, nome: client.nome }))}
-          action={postDashboardAction}
-        />
-        <section className="panel module-panel finance-list-panel">
-          <div className="finance-billing">
-            <span className="eyebrow">Cobrança consolidada</span>
-            <h3>Uma cobrança por proprietário</h3>
-            {billingOwners.length === 0 ? (
-              <div className="info-callout">Cadastre proprietários para gerar cobranças.</div>
-            ) : (
-              <form className="billing-form" onSubmit={(event) => void generateBilling(event)}>
-                <label htmlFor="billing-owner">Proprietário</label>
-                <select
-                  id="billing-owner"
-                  required
-                  value={selectedOwnerId}
-                  onChange={(event) => setSelectedOwnerId(event.target.value)}
-                >
-                  <option value="">Selecione</option>
-                  {billingOwners.map((owner) => (
-                    <option value={owner.id} key={owner.id}>{owner.nome}</option>
-                  ))}
-                </select>
-                <label htmlFor="billing-month">Competência</label>
-                <input
-                  id="billing-month"
-                  type="month"
-                  required
-                  value={billingMonth}
-                  onChange={(event) => setBillingMonth(event.target.value)}
-                />
-                <button className="button button-primary">
-                  <CircleDollarSign size={19} /> Gerar resumo
-                </button>
-                {whatsappUrl && (
-                  <a
-                    className="button button-secondary whatsapp-link"
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+      <CteHarasFinance
+        demo={demo}
+        entries={initialFinanceEntries}
+        accounts={pixAccounts}
+        clients={clients.map((client) => ({ id: client.id, nome: client.nome }))}
+        action={postDashboardAction}
+        billing={(
+          <section className="panel module-panel admin-finance-billing">
+            <div className="finance-billing">
+              <span className="eyebrow">Cobrança consolidada</span>
+              <h3>Uma cobrança por proprietário</h3>
+              {billingOwners.length === 0 ? (
+                <div className="info-callout">Cadastre proprietários para gerar cobranças.</div>
+              ) : (
+                <form className="billing-form" onSubmit={(event) => void generateBilling(event)}>
+                  <label htmlFor="billing-owner">Proprietário</label>
+                  <select
+                    id="billing-owner"
+                    required
+                    value={selectedOwnerId}
+                    onChange={(event) => setSelectedOwnerId(event.target.value)}
                   >
-                    Abrir WhatsApp
-                    <ArrowRight size={17} />
-                  </a>
-                )}
-              </form>
-            )}
-            <div className="info-callout">
-              A baixa automática depende da configuração do gateway de pagamento.
+                    <option value="">Selecione</option>
+                    {billingOwners.map((owner) => (
+                      <option value={owner.id} key={owner.id}>{owner.nome}</option>
+                    ))}
+                  </select>
+                  <label htmlFor="billing-month">Competência</label>
+                  <input
+                    id="billing-month"
+                    type="month"
+                    required
+                    value={billingMonth}
+                    onChange={(event) => setBillingMonth(event.target.value)}
+                  />
+                  <button className="button button-primary">
+                    <CircleDollarSign size={19} /> Gerar resumo
+                  </button>
+                  {whatsappUrl && (
+                    <a
+                      className="button button-secondary whatsapp-link"
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Abrir WhatsApp
+                      <ArrowRight size={17} />
+                    </a>
+                  )}
+                </form>
+              )}
+              <div className="info-callout">
+                A baixa automática depende da configuração do gateway de pagamento.
+              </div>
             </div>
-          </div>
-        </section>
-      </div>
+          </section>
+        )}
+      />
     );
   }
 
@@ -2866,7 +2866,7 @@ export function Dashboard({
   }
 
   return (
-    <div className={`app-shell${isAdmin && activeSection === "finance" ? " app-shell--fit" : ""}`}>
+    <div className={`app-shell${(isAdmin || isClientAccount) && activeSection === "finance" ? " app-shell--fit" : ""}`}>
       <aside className="sidebar">
         <div className="brand-lockup">
           <div className="brand-mark">CV</div>

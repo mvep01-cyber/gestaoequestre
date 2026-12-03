@@ -2031,10 +2031,37 @@ input:focus-visible {
     overflow: auto;
   }
 
+  .app-shell--fit .main-content > .admin-finance:has(.admin-finance-billing) {
+    min-height: min-content;
+    flex-shrink: 0;
+  }
+
+  .app-shell--fit .admin-finance:has(.admin-finance-billing) > .admin-finance-entries {
+    min-height: auto;
+  }
+
+  .app-shell--fit .admin-finance:has(.admin-finance-billing) .admin-finance-table-wrap {
+    min-height: 230px;
+  }
+
   .app-shell--fit .admin-finance-table-wrap th {
     position: sticky;
     top: 0;
     z-index: 1;
+  }
+
+  .app-shell--fit .admin-finance-table-wrap .finance-row-actions {
+    min-width: 310px;
+    gap: 4px 6px;
+  }
+
+  .app-shell--fit .admin-finance-table-wrap .finance-row-actions .button {
+    min-height: 30px;
+    padding: 0 8px;
+  }
+
+  .app-shell--fit .admin-finance-billing .eyebrow {
+    display: none;
   }
 }
 
@@ -2082,6 +2109,43 @@ input:focus-visible {
   color: var(--danger);
   font-size: 13px;
   font-weight: 750;
+}
+
+/* Cobrança consolidada do CTE/Haras, compacta para caber na tela única. */
+.admin-finance-billing .finance-billing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.admin-finance-billing .finance-billing h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.admin-finance-billing .billing-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0;
+}
+
+.admin-finance-billing .billing-form input,
+.admin-finance-billing .billing-form select {
+  width: auto;
+  min-width: 0;
+  min-height: 36px;
+  flex: 0 1 190px;
+}
+
+.admin-finance-billing .info-callout {
+  margin: 0;
+  padding: 6px 10px;
 }
 
 .client-table-wrap,
