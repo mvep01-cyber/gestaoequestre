@@ -85,6 +85,11 @@ function formatDate(value: string | null) {
   return value ? value.slice(0, 10).split("-").reverse().join("/") : "—";
 }
 
+// O tipo do cadastro prevalece; o plano do centro atende lançamentos antigos sem cadastro.
+function effectivePlan(entry: AdminFinanceEntry) {
+  return entry.cadastro_cte_haras_tipo ?? entry.plano;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -118,7 +123,6 @@ export function AdminFinance({
   needsMigration,
   demo,
   entries,
-  accounts,
   tenants,
   registrations,
 }: {
@@ -158,7 +162,7 @@ export function AdminFinance({
     (!tenantId || (tenantId === "ADMINISTRADOR"
       ? !entry.cadastro_cte_haras_id && !entry.tenant_id && entry.cadastro_cte_haras_nome === "Administrador"
       : entry.tenant_id === tenantId)) &&
-    (!plan || entry.plano === plan),
+    (!plan || effectivePlan(entry) === plan),
   ), [entries, competence, dueFrom, dueTo, nature, category, status, tenantId, plan]);
 
   const totals = filtered.reduce((result, entry) => {
@@ -254,7 +258,7 @@ export function AdminFinance({
         entry.descricao, entry.natureza, categoryLabels[entry.categoria] ?? entry.categoria,
         entry.valor.toFixed(2).replace(".", ","), entry.competencia, entry.data_vencimento,
         entry.data_pagamento, statusLabels[entry.status] ?? entry.status,
-        entry.cadastro_cte_haras_nome ?? entry.tenant_nome, entry.plano,
+        entry.cadastro_cte_haras_nome ?? entry.tenant_nome, effectivePlan(entry),
       ]),
     ];
     const blob = new Blob(["\uFEFF", rows.map((row) => row.map(csvCell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -282,7 +286,7 @@ export function AdminFinance({
   return (
     <div className="admin-finance">
       {feedback && !entryForm && !showAccountForm && <p className="feedback-message" role="status">{feedback}</p>}
-      <section className="panel module-panel">
+      <section className="panel module-panel admin-finance-controls">
         <div className="panel-heading">
           <div><span className="eyebrow">Finanças da plataforma</span><h2>Financeiro ADMIN</h2></div>
           <span className="module-badge"><Wallet size={20} /></span>
@@ -311,14 +315,7 @@ export function AdminFinance({
         <p>Totais dos lançamentos exibidos, independentemente do status selecionado.</p>
       </section>
 
-      <section className="panel module-panel">
-        <h2>Contas da plataforma</h2>
-        {accounts.length === 0 ? <p>Nenhuma conta financeira cadastrada.</p> : (
-          <div className="account-balances">{accounts.map((account) => <div key={account.id}><span>{account.nome}</span><b>{currency.format(account.saldo_atual)}</b></div>)}</div>
-        )}
-      </section>
-
-      <section className="panel module-panel">
+      <section className="panel module-panel admin-finance-entries">
         <h2>Lançamentos ({filtered.length})</h2>
         {filtered.length === 0 ? <p>Nenhum lançamento encontrado para os filtros.</p> : (
           <div className="client-table-wrap admin-finance-table-wrap" role="region" aria-label="Lista de lançamentos" tabIndex={0}>

@@ -2866,7 +2866,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${isAdmin && activeSection === "finance" ? " app-shell--fit" : ""}`}>
       <aside className="sidebar">
         <div className="brand-lockup">
           <div className="brand-mark">CV</div>
