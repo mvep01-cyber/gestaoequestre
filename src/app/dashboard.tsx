@@ -821,7 +821,7 @@ export function Dashboard({
       navItems.filter((item) => {
         if (isSuperAdmin) return item.id === "admin";
         if (role === "CLIENTE") {
-          return isClientAccount && (item.id === "horses" || item.id === "clients" || item.id === "finance" || item.id === "products" || item.id === "providers" || item.id === "employees" || item.id === "suppliers");
+          return isClientAccount && (item.id === "horses" || item.id === "health" || item.id === "clients" || item.id === "finance" || item.id === "products" || item.id === "providers" || item.id === "employees" || item.id === "suppliers");
         }
         if (isAdmin) return item.id === "home" || item.id === "horses" || item.id === "health" || item.id === "schedule" || (item.id === "breeding" && isHaras) || item.id === "finance" || item.id === "clients" || item.id === "cteHarasRegistrations" || item.id === "products" || item.id === "providers" || item.id === "employees" || item.id === "suppliers";
         if (item.id === "cteHarasRegistrations" || item.id === "products" || item.id === "providers" || item.id === "employees" || item.id === "suppliers") return false;

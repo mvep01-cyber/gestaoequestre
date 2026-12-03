@@ -61,6 +61,7 @@ const clientAccountActions = new Set([
   "payFinanceEntry",
   "createTreatment",
   "updateTreatment",
+  "applyMedication",
   "createTraining",
   "updateTraining",
 ]);

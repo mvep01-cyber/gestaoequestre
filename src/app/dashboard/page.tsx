@@ -255,6 +255,38 @@ const demoCycles: ReproductionCycle[] = [
 
 export const instant = false;
 
+const treatmentsSql = `select tm.id, tm.equino_id, e.nome as nome_equino, tm.tipo, tm.descricao,
+              tm.dose_via, tm.data_inicio::text as data_inicio,
+              coalesce(tm.data_fim, tm.data_inicio)::text as data_fim,
+              coalesce(tm.dias_semana, array[1, 2, 3, 4, 5, 6, 7]::smallint[])::int[] as dias_semana,
+              coalesce(
+                nullif(
+                  array(select to_char(h, 'HH24:MI') from unnest(tm.horarios) as h order by h),
+                  '{}'::text[]
+                ),
+                array(
+                  select distinct to_char(
+                    (ma.data_hora_prevista at time zone 'America/Sao_Paulo')::time, 'HH24:MI')
+                  from public.medicamentos_aplicacoes as ma
+                  where ma.tratamento_id = tm.id and ma.tenant_id = tm.tenant_id
+                  order by 1
+                )
+              ) as horarios,
+              tm.prestador_nome, tm.observacoes,
+              (select count(*)::int from public.medicamentos_aplicacoes as ma
+                where ma.tratamento_id = tm.id and ma.tenant_id = tm.tenant_id
+                  and ma.status = 'PENDENTE') as pendentes,
+              (select ma.id from public.medicamentos_aplicacoes as ma
+                where ma.tratamento_id = tm.id and ma.tenant_id = tm.tenant_id
+                  and ma.status = 'PENDENTE'
+                order by ma.data_hora_prevista limit 1) as proxima_aplicacao_id
+       from public.tratamentos_medicamentos as tm
+       join public.equinos as e
+         on e.id = tm.equino_id and e.tenant_id = tm.tenant_id
+       where tm.tenant_id = $1 and ($2::boolean or e.criado_por = $3)
+       order by tm.data_inicio desc, tm.created_at desc
+       limit 200`;
+
 function toIso(value: Date | string) {
   return value instanceof Date ? value.toISOString() : value;
 }
@@ -392,6 +424,9 @@ export default async function DashboardPage({
       accountResult,
       financeCountResult,
       financeResult,
+      treatmentsResult,
+      careProvidersResult,
+      medicationCountResult,
     ] = await Promise.all([
       pool.query<HorseRecord>(
         `select e.id, e.proprietario_id, e.proprietario_cte_haras_id, e.nome, e.baia, e.raca, e.categoria, e.status,
@@ -473,6 +508,25 @@ export default async function DashboardPage({
          `,
         [user.tenant_id, user.id],
       ),
+      pool.query<TreatmentRecord>(treatmentsSql, [user.tenant_id, false, user.id]),
+      pool.query<{ nome: string }>(
+        `select distinct nome
+         from public.prestadores_servicos
+         where tenant_id = $1 and cadastro_cte_haras_id = $2 and btrim(nome) <> ''
+         order by nome`,
+        [user.tenant_id, user.cadastro_cte_haras_id],
+      ),
+      pool.query<{ count: string }>(
+        `select count(*)::text as count
+         from public.medicamentos_aplicacoes as ma
+         join public.tratamentos_medicamentos as tm
+           on tm.id = ma.tratamento_id and tm.tenant_id = ma.tenant_id
+         join public.equinos as e
+           on e.id = tm.equino_id and e.tenant_id = tm.tenant_id
+         where ma.tenant_id = $1 and ma.status = 'PENDENTE'
+           and e.criado_por = $2`,
+        [user.tenant_id, user.id],
+      ),
     ]);
 
     return (
@@ -485,6 +539,9 @@ export default async function DashboardPage({
         tenantName={tenantName}
         horses={horseResult.rows}
         horseProductOptions={horseProductOptionsResult.rows}
+        treatments={treatmentsResult.rows}
+        careProviders={careProvidersResult.rows.map((row) => row.nome)}
+        pendingMedicationCount={Number(medicationCountResult.rows[0]?.count ?? 0)}
         clients={clientResult.rows.map((client) => ({
           ...client,
           numero_socio_abccmm:
@@ -770,40 +827,7 @@ export default async function DashboardPage({
           [tenantId],
         )
       : Promise.resolve({ rows: [] as { nome: string }[] }),
-    pool.query<TreatmentRecord>(
-      `select tm.id, tm.equino_id, e.nome as nome_equino, tm.tipo, tm.descricao,
-              tm.dose_via, tm.data_inicio::text as data_inicio,
-              coalesce(tm.data_fim, tm.data_inicio)::text as data_fim,
-              coalesce(tm.dias_semana, array[1, 2, 3, 4, 5, 6, 7]::smallint[])::int[] as dias_semana,
-              coalesce(
-                nullif(
-                  array(select to_char(h, 'HH24:MI') from unnest(tm.horarios) as h order by h),
-                  '{}'::text[]
-                ),
-                array(
-                  select distinct to_char(
-                    (ma.data_hora_prevista at time zone 'America/Sao_Paulo')::time, 'HH24:MI')
-                  from public.medicamentos_aplicacoes as ma
-                  where ma.tratamento_id = tm.id and ma.tenant_id = tm.tenant_id
-                  order by 1
-                )
-              ) as horarios,
-              tm.prestador_nome, tm.observacoes,
-              (select count(*)::int from public.medicamentos_aplicacoes as ma
-                where ma.tratamento_id = tm.id and ma.tenant_id = tm.tenant_id
-                  and ma.status = 'PENDENTE') as pendentes,
-              (select ma.id from public.medicamentos_aplicacoes as ma
-                where ma.tratamento_id = tm.id and ma.tenant_id = tm.tenant_id
-                  and ma.status = 'PENDENTE'
-                order by ma.data_hora_prevista limit 1) as proxima_aplicacao_id
-       from public.tratamentos_medicamentos as tm
-       join public.equinos as e
-         on e.id = tm.equino_id and e.tenant_id = tm.tenant_id
-       where tm.tenant_id = $1 and ($2::boolean or e.criado_por = $3)
-       order by tm.data_inicio desc, tm.created_at desc
-       limit 200`,
-      [tenantId, isManager, user.id],
-    ),
+    pool.query<TreatmentRecord>(treatmentsSql, [tenantId, isManager, user.id]),
     pool.query<TrainingRecord>(
       `select at.id, at.equino_id, e.nome as nome_equino, at.treinador_nome,
               coalesce(at.data_inicio,
