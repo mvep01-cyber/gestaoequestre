@@ -128,6 +128,10 @@ credenciais e armazenamento local de arquivos. Não há serviço Supabase.
   sem as colunas de código e datas. CTE/Haras pode alterar descrição e valor de
   versões futuras com fim em 31/12/9999; ADMIN também pode alterá-las quando
   começam hoje. Cadastro e exclusão continuam restritos ao CTE/Haras.
+- Ao cadastrar ou alterar um cavalo, o CTE/Haras pode selecionar seu próprio
+  cadastro como proprietário, sem criar um cliente duplicado. O ADMIN continua
+  com acesso apenas de consulta aos cavalos. Execute `npm run db:setup` após
+  atualizar o esquema para habilitar o novo vínculo.
 - O Financeiro ADMIN usa uma base própria. O Financeiro CTE/Haras permanece na
   base operacional; os dados financeiros dos dois módulos não são copiados ou
   combinados.

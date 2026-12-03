@@ -371,6 +371,43 @@ test("produtos isolam cadastros, preservam histórico e validam vigências", { t
         body: JSON.stringify({ action: "updateHorse", id, nome: "Cavalo atualizado", ...fields }),
       });
     }
+    const owner = (await db.query(
+      "insert into proprietarios (tenant_id, criado_por, nome) values ($1,$2,'Cliente A') returning id",
+      [tenant, userA],
+    )).rows[0].id;
+    const ownerCount = (await db.query("select count(*)::int as count from proprietarios")).rows[0].count;
+    assert.equal((await horseAction(clientA, { proprietario_cte_haras_id: b })).status, 403);
+    assert.equal((await horseAction(clientA, { proprietario_cte_haras_id: a, proprietario_id: owner })).status, 400);
+    assert.equal((await horseAction(operational, { proprietario_cte_haras_id: a })).status, 403);
+    const selfOwnedResponse = await horseAction(clientA, {
+      proprietario_cte_haras_id: a, nome_proprietario: "Nome adulterado",
+    });
+    assert.equal(selfOwnedResponse.status, 201);
+    const selfOwned = (await selfOwnedResponse.json()).horse;
+    assert.equal(selfOwned.proprietario_cte_haras_id, a);
+    assert.equal(selfOwned.proprietario_id, null);
+    assert.equal(selfOwned.nome_proprietario, "Centro A");
+    assert.equal((await db.query("select count(*)::int as count from proprietarios")).rows[0].count, ownerCount);
+    assert.equal((await horseUpdateAction(clientA, selfOwned.id, { proprietario_cte_haras_id: b })).status, 403);
+    assert.equal((await horseUpdateAction(clientB, selfOwned.id, { proprietario_cte_haras_id: b })).status, 404);
+    const selfOwnedUpdated = await horseUpdateAction(clientA, selfOwned.id, { proprietario_cte_haras_id: a });
+    assert.equal(selfOwnedUpdated.status, 200);
+    assert.equal((await selfOwnedUpdated.json()).horse.nome_proprietario, "Centro A");
+    await db.query("update cadastros_cte_haras set nome = 'Centro A atualizado' where id = $1", [a]);
+    assert.match(await (await clientA("/dashboard")).text(), /Centro A atualizado/);
+    assert.match(await (await admin(`/dashboard?tenantId=${tenant}`)).text(), /Centro A atualizado/);
+    const renamedOwner = await horseUpdateAction(clientA, selfOwned.id, { proprietario_cte_haras_id: a });
+    assert.equal(renamedOwner.status, 200);
+    assert.equal((await renamedOwner.json()).horse.nome_proprietario, "Centro A atualizado");
+    const switchedOwner = await horseUpdateAction(clientA, selfOwned.id, { proprietario_id: owner });
+    assert.equal(switchedOwner.status, 200);
+    const switchedHorse = (await switchedOwner.json()).horse;
+    assert.equal(switchedHorse.proprietario_id, owner);
+    assert.equal(switchedHorse.proprietario_cte_haras_id, null);
+    assert.equal(switchedHorse.nome_proprietario, "Cliente A");
+    const removedOwner = await horseUpdateAction(clientA, selfOwned.id, {});
+    assert.equal(removedOwner.status, 200);
+    assert.equal((await removedOwner.json()).horse.nome_proprietario, null);
     const fenoResponse = await create(clientA, { ...input, codigo: "FENO1", nome: "Feno", data_inicio: dates.hoje });
     const racaoResponse = await create(clientA, { ...input, codigo: "RACAO", nome: "Ração", data_inicio: dates.hoje });
     assert.equal(fenoResponse.status, 201);

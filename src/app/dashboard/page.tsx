@@ -14,6 +14,7 @@ import {
 type HorseRecord = {
   id: string;
   proprietario_id?: string | null;
+  proprietario_cte_haras_id?: string | null;
   nome: string;
   baia: string | null;
   raca: string[];
@@ -375,7 +376,7 @@ export default async function DashboardPage({
   }
 
   if (user.perfil === "CLIENTE") {
-    if (!user.cadastro_cte_haras_id || !user.tipo_cadastro) {
+    if (!user.cadastro_cte_haras_id || !user.tipo_cadastro || user.cadastro_cte_haras_nome === null) {
       return (
         <SetupNotice
           title="Seu acesso ainda não está vinculado ao cadastro."
@@ -393,17 +394,19 @@ export default async function DashboardPage({
       financeResult,
     ] = await Promise.all([
       pool.query<HorseRecord>(
-        `select e.id, e.proprietario_id, e.nome, e.baia, e.raca, e.categoria, e.status,
+        `select e.id, e.proprietario_id, e.proprietario_cte_haras_id, e.nome, e.baia, e.raca, e.categoria, e.status,
                   e.nome_pai, e.nome_mae,
                   e.data_nascimento::text as data_nascimento,
                   e.registro_associacao, e.sexo, e.pelagem, e.localizacao,
                   e.receptora_disponivel, e.foto_url,
-                  e.nome_proprietario, e.nome_treinador,
+                  coalesce(owner_center.nome, e.nome_proprietario) as nome_proprietario, e.nome_treinador,
                   e.chip_resenha, e.alimentacao_diaria,
                   e.valor_mensalidade::double precision as valor_mensalidade,
                   e.created_at::text as created_at,
                   ${horseProductAggregation}
            from public.equinos as e
+           left join public.cadastros_cte_haras as owner_center
+             on owner_center.id = e.proprietario_cte_haras_id and owner_center.tenant_id = e.tenant_id
            where e.tenant_id = $1 and e.criado_por = $2 and e.excluido_em is null
            order by e.nome
            limit 100`,
@@ -477,6 +480,7 @@ export default async function DashboardPage({
         demo={false}
         role={user.perfil}
         clientRegistrationType={user.tipo_cadastro}
+        clientRegistration={{ id: user.cadastro_cte_haras_id, nome: user.cadastro_cte_haras_nome }}
         plan={tenantPlan}
         tenantName={tenantName}
         horses={horseResult.rows}
@@ -586,18 +590,20 @@ export default async function DashboardPage({
     careProvidersResult,
   ] = await Promise.all([
     pool.query<HorseRecord>(
-      `select e.id, e.proprietario_id, e.nome, e.baia, e.raca, e.categoria, e.status,
+      `select e.id, e.proprietario_id, e.proprietario_cte_haras_id, e.nome, e.baia, e.raca, e.categoria, e.status,
               e.nome_pai, e.nome_mae,
               e.data_nascimento::text as data_nascimento,
               e.registro_associacao, e.sexo, e.pelagem, e.localizacao,
               e.receptora_disponivel, e.foto_url,
-              e.nome_proprietario, e.nome_treinador,
+              coalesce(owner_center.nome, e.nome_proprietario) as nome_proprietario, e.nome_treinador,
               e.chip_resenha, e.alimentacao_diaria,
               e.valor_mensalidade::double precision as valor_mensalidade,
               e.created_at::text as created_at,
               c.nome as cte_haras_nome, c.tipo_cadastro as cte_haras_tipo,
               ${horseProductAggregation}
        from public.equinos as e
+       left join public.cadastros_cte_haras as owner_center
+         on owner_center.id = e.proprietario_cte_haras_id and owner_center.tenant_id = e.tenant_id
        left join public.usuarios as creator
          on $2::boolean and creator.id = e.criado_por and creator.tenant_id = e.tenant_id
        left join public.cadastros_cte_haras as c

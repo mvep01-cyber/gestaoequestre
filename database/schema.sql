@@ -407,11 +407,37 @@ alter table public.equinos
   add column if not exists nome_pai text,
   add column if not exists nome_mae text,
   add column if not exists nome_proprietario text,
+  add column if not exists proprietario_cte_haras_id uuid,
   add column if not exists nome_treinador text,
   add column if not exists pelagem text,
   add column if not exists localizacao text,
   add column if not exists receptora_disponivel boolean not null default true,
   add column if not exists excluido_em timestamptz;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'equinos_proprietario_cte_haras_tenant_fk'
+      and conrelid = 'public.equinos'::regclass
+  ) then
+    alter table public.equinos
+      add constraint equinos_proprietario_cte_haras_tenant_fk
+      foreign key (proprietario_cte_haras_id, tenant_id)
+      references public.cadastros_cte_haras (id, tenant_id)
+      on delete set null (proprietario_cte_haras_id);
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'equinos_proprietario_exclusivo_check'
+      and conrelid = 'public.equinos'::regclass
+  ) then
+    alter table public.equinos
+      add constraint equinos_proprietario_exclusivo_check
+      check (proprietario_id is null or proprietario_cte_haras_id is null);
+  end if;
+end
+$$;
 
 update public.equinos as e
 set nome_proprietario = p.nome

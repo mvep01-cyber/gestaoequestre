@@ -284,6 +284,7 @@ const horseCoatTypes = [
 type HorseInput = {
   nome_proprietario: string;
   proprietario_id: string | null;
+  proprietario_cte_haras_id: string | null;
   nome_treinador: string;
   nome: string;
   foto_url: string | null;
@@ -363,6 +364,13 @@ function parseHorseInput(body: Record<string, unknown>): HorseInput | null {
       : isUuid(rawOwnerId)
         ? rawOwnerId
         : undefined;
+  const rawOwnerCenterId = body.proprietario_cte_haras_id;
+  const proprietarioCenterId =
+    rawOwnerCenterId === undefined || rawOwnerCenterId === null || rawOwnerCenterId === ""
+      ? null
+      : isUuid(rawOwnerCenterId)
+        ? rawOwnerCenterId
+        : undefined;
   const treinador = parseOptionalText(body.nome_treinador, 120);
   const fotoUrl = parseOptionalText(body.foto_url, 2000);
   const baia = parseOptionalText(body.baia, 40);
@@ -399,6 +407,8 @@ function parseHorseInput(body: Record<string, unknown>): HorseInput | null {
     nome.length > 120 ||
     !proprietario.valid ||
     proprietarioId === undefined ||
+    proprietarioCenterId === undefined ||
+    Boolean(proprietarioId && proprietarioCenterId) ||
     !treinador.valid ||
     !fotoUrl.valid ||
     !isHttpUrl(fotoUrl.value) ||
@@ -438,6 +448,7 @@ function parseHorseInput(body: Record<string, unknown>): HorseInput | null {
   return {
     nome_proprietario: proprietario.value ?? "",
     proprietario_id: proprietarioId,
+    proprietario_cte_haras_id: proprietarioCenterId,
     nome_treinador: treinador.value ?? "",
     nome,
     foto_url: fotoUrl.value,
@@ -524,7 +535,8 @@ async function fetchHorseForResponse(
   userId: string,
 ) {
   const result = await pool.query(
-    `select e.id, e.proprietario_id, e.nome_proprietario, e.nome_treinador,
+    `select e.id, e.proprietario_id, e.proprietario_cte_haras_id,
+            coalesce(owner_center.nome, e.nome_proprietario) as nome_proprietario, e.nome_treinador,
             e.nome, e.foto_url, e.baia, e.raca, e.sexo,
             e.data_nascimento::text as data_nascimento, e.nome_pai, e.nome_mae,
             e.pelagem, e.categoria, e.status, e.registro_associacao,
@@ -546,6 +558,8 @@ async function fetchHorseForResponse(
               where ep.equino_id = e.id and ep.tenant_id = e.tenant_id
             ), '[]'::json) as produtos
      from public.equinos as e
+     left join public.cadastros_cte_haras as owner_center
+       on owner_center.id = e.proprietario_cte_haras_id and owner_center.tenant_id = e.tenant_id
      where e.id = $1 and e.tenant_id = $2 and e.excluido_em is null
        and ($3::boolean or e.criado_por = $4)`,
     [horseId, tenantId, isManager, userId],
@@ -558,14 +572,26 @@ async function resolveHorseOwner(
   tenantId: string,
   userId: string,
   ownerId: string | null,
+  ownerCenterId: string | null,
+  userCenterId: string | null,
   clientAccount: boolean,
   providedName: string,
 ) {
   if (!clientAccount) {
-    return { id: null, name: providedName || null };
+    return ownerCenterId ? null : { id: null, centerId: null, name: providedName || null };
+  }
+  if (ownerCenterId) {
+    if (ownerCenterId !== userCenterId) return null;
+    const result = await pool.query<{ id: string; nome: string }>(
+      `select id, nome from public.cadastros_cte_haras
+       where id = $1 and tenant_id = $2`,
+      [ownerCenterId, tenantId],
+    );
+    const center = result.rows[0];
+    return center ? { id: null, centerId: center.id, name: center.nome } : null;
   }
   if (!ownerId) {
-    return { id: null, name: null };
+    return { id: null, centerId: null, name: null };
   }
 
   const result = await pool.query<{ id: string; nome: string }>(
@@ -576,7 +602,7 @@ async function resolveHorseOwner(
     [ownerId, tenantId, userId],
   );
   const owner = result.rows[0];
-  return owner ? { id: owner.id, name: owner.nome } : null;
+  return owner ? { id: owner.id, centerId: null, name: owner.nome } : null;
 }
 
 function getMissingClientField(body: Record<string, unknown>): string | null {
@@ -968,6 +994,8 @@ export async function POST(request: Request) {
           tenantId!,
           user.id,
           fields.proprietario_id,
+          fields.proprietario_cte_haras_id,
+          user.cadastro_cte_haras_id,
           isClientAccount,
           fields.nome_proprietario,
         );
@@ -980,14 +1008,14 @@ export async function POST(request: Request) {
           await client.query("begin");
           const result = await client.query<{ id: string }>(
             `insert into public.equinos (
-               tenant_id, criado_por, nome_proprietario, proprietario_id,
+               tenant_id, criado_por, nome_proprietario, proprietario_id, proprietario_cte_haras_id,
                nome_treinador, nome, foto_url, baia, raca,
                sexo, data_nascimento, nome_pai, nome_mae, pelagem, categoria, status,
                registro_associacao, chip_resenha, alimentacao_diaria, valor_mensalidade,
                origem
              )
              values (
-               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12,
+               $1, $2, $3, $4, $21, $5, $6, $7, $8, $9, $10, $11::date, $12,
                $13, $14, $15, $16, $17, $18, $19, $20, 'PROPRIO'
              )
              returning id`,
@@ -1012,6 +1040,7 @@ export async function POST(request: Request) {
               fields.chip_resenha,
               fields.alimentacao_diaria,
               fields.valor_mensalidade,
+              owner.centerId,
             ],
           );
           horseId = result.rows[0].id;
@@ -1068,6 +1097,8 @@ export async function POST(request: Request) {
           tenantId!,
           user.id,
           fields.proprietario_id,
+          fields.proprietario_cte_haras_id,
+          user.cadastro_cte_haras_id,
           isClientAccount,
           fields.nome_proprietario,
         );
@@ -1085,6 +1116,11 @@ export async function POST(request: Request) {
                  when not $23::boolean and nome_proprietario is not distinct from $1
                    then proprietario_id
                  else $2
+               end,
+               proprietario_cte_haras_id = case
+                 when not $23::boolean and nome_proprietario is not distinct from $1
+                   then proprietario_cte_haras_id
+                 else $24
                end,
                nome_treinador = $3, nome = $4, foto_url = $5, baia = $6,
                raca = $7, sexo = $8, data_nascimento = $9::date,
@@ -1118,6 +1154,7 @@ export async function POST(request: Request) {
               isManager,
               user.id,
               isClientAccount,
+              owner.centerId,
             ],
           );
           if (!result.rowCount) {

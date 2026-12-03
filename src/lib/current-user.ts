@@ -6,6 +6,7 @@ export type CurrentUser = {
   id: string;
   tenant_id: string | null;
   cadastro_cte_haras_id: string | null;
+  cadastro_cte_haras_nome: string | null;
   tipo_cadastro: "CTE" | "HARAS" | null;
   nome: string;
   perfil: "SUPER_ADMIN" | "ADMIN" | "OPERACIONAL" | "CLIENTE";
@@ -30,6 +31,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
        u.id,
        u.tenant_id,
        u.cadastro_cte_haras_id,
+       c.nome as cadastro_cte_haras_nome,
        c.tipo_cadastro,
        u.nome,
        u.perfil,

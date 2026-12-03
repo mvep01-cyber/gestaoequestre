@@ -57,6 +57,7 @@ export type HorseProductLink = HorseProductOption & {
 type HorseRecord = {
   id: string;
   proprietario_id?: string | null;
+  proprietario_cte_haras_id?: string | null;
   nome: string;
   baia: string | null;
   raca: string[];
@@ -219,6 +220,7 @@ type DashboardProps = {
   demo: boolean;
   role: string;
   clientRegistrationType?: "CTE" | "HARAS" | null;
+  clientRegistration?: { id: string; nome: string };
   globalAdmin?: boolean;
   selectedTenantId?: string;
   adminFinanceConfigured?: boolean;
@@ -698,6 +700,7 @@ export function Dashboard({
   demo,
   role,
   clientRegistrationType = null,
+  clientRegistration,
   plan,
   tenantName,
   horses: initialHorses,
@@ -936,9 +939,11 @@ export function Dashboard({
     setHorseStable(horse?.baia ?? "");
     setHorseOwnerName(horse?.nome_proprietario ?? "");
     setHorseOwnerId(
-      horse?.proprietario_id && clients.some((client) => client.id === horse.proprietario_id)
+      horse?.proprietario_cte_haras_id && horse.proprietario_cte_haras_id === clientRegistration?.id
+        ? "cte-haras"
+        : horse?.proprietario_id && clients.some((client) => client.id === horse.proprietario_id)
         ? horse.proprietario_id
-        : horse?.proprietario_id || horse?.nome_proprietario ? "unavailable" : "",
+        : horse?.proprietario_id || horse?.proprietario_cte_haras_id || horse?.nome_proprietario ? "unavailable" : "",
     );
     setHorseTrainerName(horse?.nome_treinador ?? "");
     setHorseFather(horse?.nome_pai ?? "");
@@ -973,7 +978,8 @@ export function Dashboard({
     event.preventDefault();
     setFeedback("");
     const selectedOwner = clients.find((client) => client.id === horseOwnerId);
-    if (isClientAccount && horseOwnerId && !selectedOwner) {
+    const selfOwner = horseOwnerId === "cte-haras" ? clientRegistration : undefined;
+    if (isClientAccount && horseOwnerId && !selectedOwner && !selfOwner) {
       setFeedback("Selecione um proprietário do seu cadastro ou escolha a opção sem proprietário.");
       return;
     }
@@ -981,8 +987,9 @@ export function Dashboard({
     const fields = {
       nome: horseName.trim(),
       baia: horseStable.trim() || null,
-      nome_proprietario: isClientAccount ? selectedOwner?.nome ?? null : horseOwnerName.trim() || null,
+      nome_proprietario: isClientAccount ? selfOwner?.nome ?? selectedOwner?.nome ?? null : horseOwnerName.trim() || null,
       proprietario_id: isClientAccount ? selectedOwner?.id ?? null : null,
+      proprietario_cte_haras_id: isClientAccount ? selfOwner?.id ?? null : null,
       nome_treinador: horseTrainerName.trim() || null,
       nome_pai: horseFather.trim() || null,
       nome_mae: horseMother.trim() || null,
@@ -3027,6 +3034,7 @@ export function Dashboard({
                   <select id="horse-owner" value={horseOwnerId} onChange={(event) => setHorseOwnerId(event.target.value)}>
                     {horseOwnerId === "unavailable" && <option value="unavailable" disabled>Selecione novamente o proprietário</option>}
                     <option value="">Sem proprietário selecionado</option>
+                    {clientRegistration && <option value="cte-haras">{clientRegistration.nome} (CTE/Haras)</option>}
                     {clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}
                   </select>
                 ) : (
