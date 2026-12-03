@@ -2780,6 +2780,10 @@ input:focus-visible {
     margin-bottom: 10px;
   }
 
+  .admin-finance > * {
+    min-width: 0;
+  }
+
   .brand-lockup span,
   .tenant-card,
   .sidebar-bottom,
