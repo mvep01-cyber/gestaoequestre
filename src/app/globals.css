@@ -1774,10 +1774,69 @@ input:focus-visible {
   gap: 20px;
 }
 
-.finance-page,
-.cte-finance {
+.finance-page {
   display: grid;
   gap: 20px;
+}
+
+.cte-finance .finance-metrics {
+  margin: 0 0 18px;
+}
+
+.cte-finance .finance-metric strong {
+  margin-top: 1px;
+}
+
+.finance-metric-caption {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cte-finance > .feedback-message,
+.cte-finance > .finance-note {
+  margin: 0 0 16px;
+}
+
+.cte-finance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cte-finance-filters {
+  margin-bottom: 16px;
+}
+
+.cte-finance-filters summary {
+  margin-bottom: 12px;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cte-finance .finance-settlement {
+  flex-basis: auto;
+}
+
+.cte-finance .finance-settlement select {
+  min-width: 140px;
+}
+
+.cte-finance .provider-note {
+  display: grid;
+  gap: 8px;
+}
+
+.cte-finance-accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+}
+
+.cte-finance > .admin-finance-billing {
+  margin-top: 18px;
 }
 
 .finance-metrics {

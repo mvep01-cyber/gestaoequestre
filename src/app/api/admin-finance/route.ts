@@ -5,6 +5,7 @@ import {
   isAdminFinanceDatabaseConfigured,
 } from "@/lib/db";
 import { isSameOrigin } from "@/lib/request-security";
+import { FINANCE_DESCRIPTION_ERROR, exceedsFinanceDescriptionLimit } from "@/lib/finance-description";
 import type { PoolClient } from "pg";
 
 const categories = new Set(["ASSINATURA", "TARIFA", "OPERACIONAL", "OUTRA"]);
@@ -108,7 +109,8 @@ function parseEntry(body: Record<string, unknown>, creating: boolean): EntryInpu
     typeof body.category !== "string" ||
     !categories.has(body.category) ||
     !description ||
-    description.length > (creating ? 30 : 200) ||
+    description.length > 200 ||
+    (creating && exceedsFinanceDescriptionLimit(description)) ||
     amount === null ||
     !isDateOnly(body.dueDate) ||
     (body.category === "ASSINATURA" && registrationId === null && tenantId === null) ||
@@ -368,6 +370,7 @@ export async function POST(request: Request) {
         try {
           await client.query("begin");
           const previous = await client.query<{
+            descricao: string;
             status: string;
             conta_id: string | null;
             data_pagamento: string | null;
@@ -393,6 +396,10 @@ export async function POST(request: Request) {
             return errorResponse("Lançamento não encontrado.", 404);
           }
           const oldEntry = previous.rows[0];
+          if (exceedsFinanceDescriptionLimit(input.description) && input.description !== oldEntry.descricao) {
+            await client.query("rollback");
+            return errorResponse(FINANCE_DESCRIPTION_ERROR, 400);
+          }
           if (input.accountId && input.accountId !== oldEntry.conta_id) {
             const account = await client.query(
               "select 1 from public.contas_financeiro_admin where id = $1 and ativo",

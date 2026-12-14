@@ -214,6 +214,7 @@ type ClientRecord = {
   numero_socio_abccmm: number | null;
   data_inicio: string | null;
   data_fim: string | null;
+  em_uso?: boolean;
 };
 
 type DashboardProps = {
@@ -1597,6 +1598,8 @@ export function Dashboard({
       return;
     }
 
+    if (!window.confirm("Excluir este cliente? Esta ação não pode ser desfeita.")) return;
+
     try {
       await postDashboardAction("deleteClient", { id: clientId, tenantId: selectedTenantId });
       setFeedback("Cliente excluído.");
@@ -2769,8 +2772,14 @@ export function Dashboard({
                             Alterar
                           </button>
                         )}
-                        {isAdmin && (
-                          <button type="button" className="button button-quiet" onClick={() => void handleDeleteClient(client.id)}>
+                        {(isAdmin || isClientAccount) && (
+                          <button
+                            type="button"
+                            className="button button-quiet"
+                            disabled={Boolean(client.em_uso)}
+                            title={client.em_uso ? "Cliente vinculado a cavalo, contrato ou lançamento financeiro." : undefined}
+                            onClick={() => void handleDeleteClient(client.id)}
+                          >
                             Excluir
                           </button>
                         )}
@@ -2815,7 +2824,8 @@ export function Dashboard({
       case "products":
         return isAdmin || isClientAccount ? <Products isAdmin={isAdmin} canCreate={isClientAccount} demo={demo} centerId={providerCenterId}
           onCentersChange={setProviderCenters} onCenterChange={setProviderCenterId}
-          supplierFilter={supplierFilter} onClearSupplier={() => setSupplierFilter(null)} /> : renderHome();
+          supplierFilter={supplierFilter} onClearSupplier={() => setSupplierFilter(null)}
+          onChanged={() => router.refresh()} /> : renderHome();
       case "suppliers":
         return isAdmin || isClientAccount ? (
           <Suppliers
@@ -2872,7 +2882,7 @@ export function Dashboard({
       : null;
 
   return (
-    <div className={`app-shell${(isAdmin || isClientAccount) && activeSection === "finance" ? " app-shell--fit" : ""}`}>
+    <div className={`app-shell${isAdmin && activeSection === "finance" ? " app-shell--fit" : ""}`}>
       <aside className={`sidebar${clientLogoUrl ? " sidebar--client-logo" : ""}`}>
         {clientLogoUrl && (
           <div className="client-logo">

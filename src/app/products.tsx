@@ -18,6 +18,7 @@ type Product = {
   tipo_cadastro: "CTE" | "HARAS";
   fornecedor_id: string;
   fornecedor_nome: string;
+  em_uso: boolean;
 };
 
 type ProductResponse = { products: Product[]; centers: ProviderCenter[]; suppliers: { id: string; nome: string; cadastro_cte_haras_id: string }[]; hoje: string; amanha: string };
@@ -50,8 +51,9 @@ function formatDate(value: string) {
   return `${day}/${month}/${year}`;
 }
 
-export function Products({ isAdmin, canCreate, demo, centerId, onCentersChange, onCenterChange, supplierFilter, onClearSupplier }: {
+export function Products({ isAdmin, canCreate, demo, centerId, onCentersChange, onCenterChange, supplierFilter, onClearSupplier, onChanged }: {
   isAdmin: boolean;
+  onChanged?: () => void;
   canCreate: boolean;
   demo: boolean;
   centerId: string;
@@ -97,10 +99,13 @@ export function Products({ isAdmin, canCreate, demo, centerId, onCentersChange, 
   );
 
   function canDelete(product: Product) {
-    return Boolean(data && product.data_inicio > data.hoje && product.data_fim === "9999-12-31");
+    return Boolean(data && !product.em_uso && !data.products.some((other) =>
+      other.cadastro_cte_haras_id === product.cadastro_cte_haras_id &&
+      other.codigo === product.codigo && other.data_inicio > product.data_inicio));
   }
 
   async function refreshAfterChange(message: string) {
+    onChanged?.();
     try {
       setData(await loadProducts());
       setFeedback(message);
@@ -113,7 +118,7 @@ export function Products({ isAdmin, canCreate, demo, centerId, onCentersChange, 
 
   async function remove(product: Product) {
     if (!canDelete(product) || saving) return;
-    if (!window.confirm(`Excluir a versão futura de ${product.nome}? Se houver outra versão, a de início mais recente terá vigência até 31/12/9999.`)) return;
+    if (!window.confirm(`Excluir o produto ${product.nome}? Se houver versão anterior, ela voltará a ter vigência até 31/12/9999.`)) return;
     setSaving(true);
     setFeedback("");
     try {
@@ -126,8 +131,8 @@ export function Products({ isAdmin, canCreate, demo, centerId, onCentersChange, 
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Não foi possível excluir o produto.");
       if (result.deleted !== true) throw new Error("O servidor não confirmou a exclusão.");
       await refreshAfterChange(result.reactivated
-        ? "Versão futura excluída e vigência da versão restante atualizada."
-        : "Versão futura excluída.");
+        ? "Versão excluída e vigência da versão anterior atualizada."
+        : "Produto excluído.");
     } catch (error) {
       console.error("Falha ao excluir produto:", error);
       setFeedback(error instanceof Error ? error.message : "Não foi possível excluir o produto.");
@@ -201,11 +206,11 @@ export function Products({ isAdmin, canCreate, demo, centerId, onCentersChange, 
                       });
                     }}>Alterar</button>
                   )}
-                  {canCreate && product.data_inicio > data.hoje && (
+                  {canCreate && (
                     <>
                       <button className="button button-quiet provider-small-button" disabled={saving || !canDelete(product)}
                         onClick={() => void remove(product)}>Excluir</button>
-                      {!canDelete(product) && <small>Exige fim de vigência em 31/12/9999.</small>}
+                      {!canDelete(product) && <small>{product.em_uso ? "Vinculado a um cavalo." : "Somente a versão mais recente pode ser excluída."}</small>}
                     </>
                   )}
                 </div></td>
@@ -215,7 +220,7 @@ export function Products({ isAdmin, canCreate, demo, centerId, onCentersChange, 
             </tbody>
           </table>
         </div>
-      <div className="provider-note">Cada produto pertence a um fornecedor do mesmo CTE/Haras. {isAdmin ? "A alteração está disponível para vigências elegíveis iniciadas hoje ou no futuro." : "A alteração e a exclusão estão disponíveis para vigências futuras elegíveis."}</div>
+      <div className="provider-note">Cada produto pertence a um fornecedor do mesmo CTE/Haras. {isAdmin ? "A alteração está disponível para vigências elegíveis iniciadas hoje ou no futuro." : "A alteração está disponível para vigências futuras elegíveis, e a exclusão para a versão mais recente que não esteja vinculada a um cavalo."}</div>
       {(form || viewing) && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) { setForm(null); setViewing(null); } }}>
           <section className="modal-card provider-modal" role="dialog" aria-modal="true" aria-labelledby="product-form-title">

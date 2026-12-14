@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Pencil, Plus, Trash2, Wallet, X } from "lucide-react";
+import { limitFinanceDescription } from "@/lib/finance-description";
 
 type FinanceClient = { id: string; nome: string };
 type FinanceAccount = {
@@ -319,30 +319,30 @@ export function CteHarasFinance({
   }
 
   return (
-    <div className="admin-finance">
+    <div className="cte-finance">
       {feedback && !entryForm && !accountForm && <p className="feedback-message" role="status">{feedback}</p>}
       {demo && <p className="finance-note">Modo demonstração: os dados financeiros são somente para visualização.</p>}
 
-      <section className="panel module-panel admin-finance-controls">
-        <div className="panel-heading">
-          <div>
-            <span className="eyebrow">Contas a receber e pagar</span>
-            <h2>Financeiro CTE/Haras</h2>
-          </div>
-          <span className="module-badge"><Wallet size={20} /></span>
-        </div>
-        <div className="admin-finance-actions">
-          <button className="button button-primary" disabled={saving || demo} onClick={() => openEntryForm()}>
-            <Plus size={19} /> Novo lançamento
-          </button>
+      <div className="finance-metrics">
+        <div className="panel finance-metric"><span className="eyebrow">Receitas</span><strong>{currency.format(totals.receitas / 100)}</strong><span className="finance-metric-caption">Lançamentos exibidos</span></div>
+        <div className="panel finance-metric"><span className="eyebrow">Despesas</span><strong>{currency.format(totals.despesas / 100)}</strong><span className="finance-metric-caption">Lançamentos exibidos</span></div>
+        <div className="panel finance-metric"><span className="eyebrow">Pendentes</span><strong>{totals.pendentes}</strong><span className="finance-metric-caption">Lançamentos pendentes ou atrasados</span></div>
+      </div>
+
+      <div className="provider-toolbar">
+        <input className="provider-search" type="search" placeholder="Buscar lançamento" aria-label="Buscar lançamento" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <div className="cte-finance-actions">
+          <button className="button button-secondary" onClick={exportCsv}>Exportar CSV</button>
           <button className="button button-secondary" disabled={saving || demo} onClick={() => {
             setFeedback("");
             setAccountForm({ name: "", type: "CONTA_CORRENTE", pixKey: "" });
-          }}>
-            <Plus size={19} /> Nova conta
-          </button>
-          <button className="button button-secondary" onClick={exportCsv}>Exportar CSV</button>
+          }}>Nova conta</button>
+          <button className="button button-primary" disabled={saving || demo} onClick={() => openEntryForm()}>＋ Novo lançamento</button>
         </div>
+      </div>
+
+      <details className="cte-finance-filters">
+        <summary>Filtros</summary>
         <div className="admin-finance-filters">
           <label>Competência<input type="month" value={competence} onChange={(event) => setCompetence(event.target.value)} /></label>
           <label>Vencimento de<input type="date" value={dueFrom} onChange={(event) => setDueFrom(event.target.value)} /></label>
@@ -351,88 +351,69 @@ export function CteHarasFinance({
           <label>Categoria<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="">Todas</option>{Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Todos</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label>Cliente<select value={clientFilter} onChange={(event) => setClientFilter(event.target.value)}><option value="">Todos</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}</select></label>
-          <label>Busca<input type="search" placeholder="Buscar lançamento" aria-label="Buscar lançamento" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         </div>
         {dueFrom && dueTo && dueFrom > dueTo && <p className="client-form-error" role="alert">O vencimento inicial não pode ser posterior ao final.</p>}
-        <div className="admin-finance-summary">
-          <span>Receitas filtradas <strong>{currency.format(totals.receitas / 100)}</strong></span>
-          <span>Despesas filtradas <strong>{currency.format(totals.despesas / 100)}</strong></span>
-          <span>Diferença filtrada <strong>{currency.format((totals.receitas - totals.despesas) / 100)}</strong></span>
-          <span>Pendentes <strong>{totals.pendentes}</strong></span>
-          {accounts.map((account) => (
-            <span key={account.id}>{account.nome} · {accountTypes[account.tipo] ?? account.tipo} <strong>{currency.format(Number(account.saldo_atual))}</strong></span>
-          ))}
-        </div>
-        <p>Totais dos lançamentos exibidos. Os saldos das contas não dependem dos filtros.</p>
-      </section>
+      </details>
 
-      <section className="panel module-panel admin-finance-entries">
-        <h2>Lançamentos ({filtered.length})</h2>
-        {filtered.length === 0 ? (
-          <p>Nenhum lançamento encontrado para os filtros.</p>
-        ) : (
-          <div className="client-table-wrap finance-table-wrap admin-finance-table-wrap" role="region" aria-label="Lançamentos financeiros" tabIndex={0}>
-            <table className="client-table">
-              <thead>
-                <tr>
-                  <th>Descrição / cliente</th>
-                  <th>Natureza / categoria</th>
-                  <th>Valor</th>
-                  <th>Competência</th>
-                  <th>Vencimento</th>
-                  <th>Pagamento</th>
-                  <th>Status</th>
-                  <th>Conta</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>{entry.descricao}<small className="finance-client-name">{entry.cliente_nome}</small></td>
-                    <td>{entry.natureza === "RECEITA" ? "Receita" : "Despesa"} / {categories[entry.categoria] ?? entry.categoria}</td>
-                    <td className={entry.natureza === "DESPESA" ? "expense-amount" : undefined}>{currency.format(entry.valor)}</td>
-                    <td>{formatCompetence(entry.competencia)}</td>
-                    <td>{formatDate(entry.data_vencimento)}</td>
-                    <td>{formatDate(entry.data_pagamento)}</td>
-                    <td><span className={`finance-status finance-status-${entry.status.toLowerCase()}`}>{statuses[entry.status] ?? entry.status}</span></td>
-                    <td>{accountLabel(entry)}</td>
-                    <td>
-                      <div className="finance-row-actions">
-                        <button className="button button-secondary" aria-label={`Visualizar ${entry.descricao}`} onClick={() => setSelectedEntry(entry)}>
-                          <Eye size={16} /> Visualizar
-                        </button>
-                        <button className="button button-secondary" disabled={saving || demo} aria-label={`Alterar ${entry.descricao}`} onClick={() => openEntryForm(entry)}>
-                          <Pencil size={16} /> Alterar
-                        </button>
-                        <button className="button button-quiet" disabled={saving || demo} aria-label={`Excluir ${entry.descricao}`} onClick={() => void removeEntry(entry)}>
-                          <Trash2 size={16} /> Excluir
-                        </button>
-                        {entry.status !== "PAGO" && accounts.length > 0 && (
-                          <div className="finance-settlement">
-                            <select
-                              aria-label={`Conta bancária de ${entry.descricao}`}
-                              value={selectedAccounts[entry.id] ?? ""}
-                              disabled={saving || demo}
-                              onChange={(event) => setSelectedAccounts((current) => ({ ...current, [entry.id]: event.target.value }))}
-                            >
-                              <option value="">Conta para baixa</option>
-                              {accounts.map((account) => <option value={account.id} key={account.id}>{account.nome}</option>)}
-                            </select>
-                            <button className="button button-complete" disabled={saving || demo} onClick={() => void payEntry(entry)}>
-                              Baixar
-                            </button>
-                          </div>
-                        )}
+      <div className="provider-table-wrap" role="region" aria-label="Lançamentos financeiros" tabIndex={0}>
+        <table className="provider-table">
+          <thead>
+            <tr>
+              <th scope="col">Descrição</th>
+              <th scope="col">Natureza</th>
+              <th scope="col">Categoria</th>
+              <th scope="col">Valor</th>
+              <th scope="col">Vencimento</th>
+              <th scope="col">Status</th>
+              <th scope="col">Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((entry) => (
+              <tr key={entry.id}>
+                <td>{entry.descricao}</td>
+                <td>{entry.natureza === "RECEITA" ? "Receita" : "Despesa"}</td>
+                <td>{categories[entry.categoria] ?? entry.categoria}</td>
+                <td>{currency.format(entry.valor)}</td>
+                <td>{formatDate(entry.data_vencimento)}</td>
+                <td><span className={`finance-status finance-status-${entry.status.toLowerCase()}`}>{statuses[entry.status] ?? entry.status}</span></td>
+                <td>
+                  <div className="provider-row-actions">
+                    <button className="button button-secondary provider-small-button" aria-label={`Visualizar ${entry.descricao}`} onClick={() => setSelectedEntry(entry)}>Visualizar</button>
+                    <button className="button button-quiet provider-small-button" disabled={saving || demo} aria-label={`Alterar ${entry.descricao}`} onClick={() => openEntryForm(entry)}>Alterar</button>
+                    <button className="button button-quiet provider-small-button" disabled={saving || demo} aria-label={`Excluir ${entry.descricao}`} onClick={() => void removeEntry(entry)}>Excluir</button>
+                    {entry.status !== "PAGO" && accounts.length > 0 && (
+                      <div className="finance-settlement">
+                        <select
+                          aria-label={`Conta bancária de ${entry.descricao}`}
+                          value={selectedAccounts[entry.id] ?? ""}
+                          disabled={saving || demo}
+                          onChange={(event) => setSelectedAccounts((current) => ({ ...current, [entry.id]: event.target.value }))}
+                        >
+                          <option value="">Conta para baixa</option>
+                          {accounts.map((account) => <option value={account.id} key={account.id}>{account.nome}</option>)}
+                        </select>
+                        <button className="button button-complete provider-small-button" disabled={saving || demo} onClick={() => void payEntry(entry)}>Baixar</button>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && <tr><td className="provider-empty" colSpan={7}>Nenhum registro encontrado.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="provider-note">
+        Os lançamentos pertencem ao seu CTE/Haras. A baixa registra o pagamento na conta escolhida e atualiza o saldo.
+        {accounts.length > 0 && (
+          <div className="cte-finance-accounts">
+            {accounts.map((account) => (
+              <span key={account.id}>{account.nome} · {accountTypes[account.tipo] ?? account.tipo} <strong>{currency.format(Number(account.saldo_atual))}</strong></span>
+            ))}
           </div>
         )}
-      </section>
+      </div>
 
       {billing}
 
@@ -440,33 +421,36 @@ export function CteHarasFinance({
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !saving) setEntryForm(null);
         }}>
-          <section className="modal-card client-modal-card" role="dialog" aria-modal="true" aria-labelledby="finance-entry-title">
-            <div className="modal-heading">
-              <h2 id="finance-entry-title">{entryForm.id ? "Alterar lançamento CTE/Haras" : "Novo lançamento CTE/Haras"}</h2>
-              <button className="icon-button" aria-label="Fechar" disabled={saving} onClick={() => setEntryForm(null)}><X size={22} /></button>
+          <section className="modal-card provider-modal" role="dialog" aria-modal="true" aria-labelledby="finance-entry-title">
+            <div className="provider-modal-heading">
+              <h2 id="finance-entry-title">{entryForm.id ? "Alterar — Lançamento CTE/Haras" : "Lançamento CTE/Haras"}</h2>
+              <button type="button" className="provider-close" aria-label="Fechar" disabled={saving} onClick={() => setEntryForm(null)}>×</button>
             </div>
-            <form className="client-form" onSubmit={(event) => void saveEntry(event)}>
-              <label htmlFor="finance-entry-description">Descrição</label><input id="finance-entry-description" required maxLength={200} value={entryForm.description} onChange={(event) => setEntryForm({ ...entryForm, description: event.target.value })} />
-              <label htmlFor="finance-entry-nature">Natureza</label><select id="finance-entry-nature" value={entryForm.nature} onChange={(event) => setEntryForm({ ...entryForm, nature: event.target.value === "DESPESA" ? "DESPESA" : "RECEITA" })}><option value="RECEITA">Receita</option><option value="DESPESA">Despesa</option></select>
-              <label htmlFor="finance-entry-category">Categoria</label><select id="finance-entry-category" value={entryForm.category} onChange={(event) => setEntryForm({ ...entryForm, category: event.target.value })}>{Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-              <label htmlFor="finance-entry-client">Cliente</label><select id="finance-entry-client" required value={entryForm.clientId} onChange={(event) => setEntryForm({ ...entryForm, clientId: event.target.value })}><option value="">Selecione</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}</select>
-              <label htmlFor="finance-entry-amount">Valor (R$)</label><input id="finance-entry-amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value={entryForm.amount} onChange={(event) => setEntryForm({ ...entryForm, amount: event.target.value })} />
-              <label className="optional-field" htmlFor="finance-entry-competence">Competência (opcional)</label><input id="finance-entry-competence" type="month" value={entryForm.competence} onChange={(event) => setEntryForm({ ...entryForm, competence: event.target.value })} />
-              <label htmlFor="finance-entry-due">Vencimento</label><input id="finance-entry-due" type="date" required value={entryForm.dueDate} onChange={(event) => setEntryForm({ ...entryForm, dueDate: event.target.value })} />
-              <label className="optional-field" htmlFor="finance-entry-payment">Data de pagamento (opcional)</label><input id="finance-entry-payment" type="date" value={entryForm.paymentDate} onChange={(event) => setEntryForm({ ...entryForm, paymentDate: event.target.value, accountId: event.target.value ? entryForm.accountId : "" })} />
-              <label className={entryForm.paymentDate ? undefined : "optional-field"} htmlFor="finance-entry-account">Conta para baixa{entryForm.paymentDate ? "" : " (opcional)"}</label>
-              <select id="finance-entry-account" required={Boolean(entryForm.paymentDate)} value={entryForm.accountId} onChange={(event) => setEntryForm({ ...entryForm, accountId: event.target.value })}>
-                <option value="">Selecione</option>
-                {accounts.map((account) => <option key={account.id} value={account.id}>{account.nome}</option>)}
-              </select>
-              <label className="optional-field" htmlFor="finance-entry-account-text">Conta informada (opcional)</label><input id="finance-entry-account-text" maxLength={120} value={entryForm.accountText} onChange={(event) => setEntryForm({ ...entryForm, accountText: event.target.value })} />
+            <form onSubmit={(event) => void saveEntry(event)}>
+              <div className="provider-form-grid">
+                <label className="provider-field" htmlFor="finance-entry-description">Descrição<input id="finance-entry-description" required value={entryForm.description} onChange={(event) => setEntryForm({ ...entryForm, description: limitFinanceDescription(event.target.value) })} /></label>
+                <label className="provider-field" htmlFor="finance-entry-nature">Natureza<select id="finance-entry-nature" value={entryForm.nature} onChange={(event) => setEntryForm({ ...entryForm, nature: event.target.value === "DESPESA" ? "DESPESA" : "RECEITA" })}><option value="RECEITA">Receita</option><option value="DESPESA">Despesa</option></select></label>
+                <label className="provider-field" htmlFor="finance-entry-category">Categoria<select id="finance-entry-category" value={entryForm.category} onChange={(event) => setEntryForm({ ...entryForm, category: event.target.value })}>{Object.entries(categories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                <label className="provider-field" htmlFor="finance-entry-client">Cliente<select id="finance-entry-client" required value={entryForm.clientId} onChange={(event) => setEntryForm({ ...entryForm, clientId: event.target.value })}><option value="">Selecione</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.nome}</option>)}</select></label>
+                <label className="provider-field" htmlFor="finance-entry-amount">Valor (R$)<input id="finance-entry-amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value={entryForm.amount} onChange={(event) => setEntryForm({ ...entryForm, amount: event.target.value })} /></label>
+                <label className="provider-field" htmlFor="finance-entry-competence">Competência (opcional)<input id="finance-entry-competence" type="month" value={entryForm.competence} onChange={(event) => setEntryForm({ ...entryForm, competence: event.target.value })} /></label>
+                <label className="provider-field" htmlFor="finance-entry-due">Vencimento<input id="finance-entry-due" type="date" required value={entryForm.dueDate} onChange={(event) => setEntryForm({ ...entryForm, dueDate: event.target.value })} /></label>
+                <label className="provider-field" htmlFor="finance-entry-payment">Pagamento (opcional)<input id="finance-entry-payment" type="date" value={entryForm.paymentDate} onChange={(event) => setEntryForm({ ...entryForm, paymentDate: event.target.value, accountId: event.target.value ? entryForm.accountId : "" })} /></label>
+                <label className="provider-field" htmlFor="finance-entry-account">Conta para baixa{entryForm.paymentDate ? "" : " (opcional)"}
+                  <select id="finance-entry-account" required={Boolean(entryForm.paymentDate)} value={entryForm.accountId} onChange={(event) => setEntryForm({ ...entryForm, accountId: event.target.value })}>
+                    <option value="">Selecione</option>
+                    {accounts.map((account) => <option key={account.id} value={account.id}>{account.nome}</option>)}
+                  </select>
+                </label>
+                <label className="provider-field" htmlFor="finance-entry-account-text">Conta informada (opcional)<input id="finance-entry-account-text" maxLength={120} value={entryForm.accountText} onChange={(event) => setEntryForm({ ...entryForm, accountText: event.target.value })} /></label>
+              </div>
               {feedback && <p className="client-form-error" role="alert">{feedback}</p>}
-              <div className="modal-actions">
+              {clients.length === 0 && <p className="provider-form-note">Cadastre um cliente vinculado ao seu login antes de criar um lançamento.</p>}
+              <div className="provider-form-actions">
                 <button type="button" className="button button-quiet" disabled={saving} onClick={() => setEntryForm(null)}>Cancelar</button>
-                <button className="button button-primary" disabled={saving || clients.length === 0}>{saving ? "Salvando..." : "Salvar lançamento"}</button>
+                <button className="button button-primary" disabled={saving || clients.length === 0}>{saving ? "Salvando..." : "Salvar"}</button>
               </div>
             </form>
-            {clients.length === 0 && <p className="finance-note">Cadastre um cliente vinculado ao seu login antes de criar um lançamento.</p>}
           </section>
         </div>
       )}
@@ -475,19 +459,21 @@ export function CteHarasFinance({
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !saving) setAccountForm(null);
         }}>
-          <section className="modal-card client-modal-card" role="dialog" aria-modal="true" aria-labelledby="finance-account-title">
-            <div className="modal-heading">
-              <h2 id="finance-account-title">Nova conta financeira</h2>
-              <button className="icon-button" aria-label="Fechar" disabled={saving} onClick={() => setAccountForm(null)}><X size={22} /></button>
+          <section className="modal-card provider-modal" role="dialog" aria-modal="true" aria-labelledby="finance-account-title">
+            <div className="provider-modal-heading">
+              <h2 id="finance-account-title">Conta financeira</h2>
+              <button type="button" className="provider-close" aria-label="Fechar" disabled={saving} onClick={() => setAccountForm(null)}>×</button>
             </div>
-            <form className="client-form" onSubmit={(event) => void saveAccount(event)}>
-              <label htmlFor="finance-account-name">Nome da conta</label><input id="finance-account-name" required maxLength={120} value={accountForm.name} onChange={(event) => setAccountForm({ ...accountForm, name: event.target.value })} />
-              <label htmlFor="finance-account-type">Tipo</label><select id="finance-account-type" value={accountForm.type} onChange={(event) => setAccountForm({ ...accountForm, type: event.target.value })}>{Object.entries(accountTypes).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>
-              <label className="optional-field" htmlFor="finance-account-pix">Chave PIX (opcional)</label><input id="finance-account-pix" maxLength={200} value={accountForm.pixKey} onChange={(event) => setAccountForm({ ...accountForm, pixKey: event.target.value })} />
+            <form onSubmit={(event) => void saveAccount(event)}>
+              <div className="provider-form-grid">
+                <label className="provider-field" htmlFor="finance-account-name">Nome da conta<input id="finance-account-name" required maxLength={120} value={accountForm.name} onChange={(event) => setAccountForm({ ...accountForm, name: event.target.value })} /></label>
+                <label className="provider-field" htmlFor="finance-account-type">Tipo<select id="finance-account-type" value={accountForm.type} onChange={(event) => setAccountForm({ ...accountForm, type: event.target.value })}>{Object.entries(accountTypes).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
+                <label className="provider-field" htmlFor="finance-account-pix">Chave PIX (opcional)<input id="finance-account-pix" maxLength={200} value={accountForm.pixKey} onChange={(event) => setAccountForm({ ...accountForm, pixKey: event.target.value })} /></label>
+              </div>
               {feedback && <p className="client-form-error" role="alert">{feedback}</p>}
-              <div className="modal-actions">
+              <div className="provider-form-actions">
                 <button type="button" className="button button-quiet" disabled={saving} onClick={() => setAccountForm(null)}>Cancelar</button>
-                <button className="button button-primary" disabled={saving}>{saving ? "Salvando..." : "Salvar conta"}</button>
+                <button className="button button-primary" disabled={saving}>{saving ? "Salvando..." : "Salvar"}</button>
               </div>
             </form>
           </section>
@@ -498,24 +484,24 @@ export function CteHarasFinance({
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setSelectedEntry(null);
         }}>
-          <section className="modal-card finance-modal-card" role="dialog" aria-modal="true" aria-labelledby="finance-detail-title">
-            <div className="modal-heading">
-              <h2 id="finance-detail-title">Detalhes do lançamento</h2>
-              <button className="icon-button" aria-label="Fechar" onClick={() => setSelectedEntry(null)}><X size={22} /></button>
+          <section className="modal-card provider-modal" role="dialog" aria-modal="true" aria-labelledby="finance-detail-title">
+            <div className="provider-modal-heading">
+              <h2 id="finance-detail-title">Visualizar registro</h2>
+              <button type="button" className="provider-close" aria-label="Fechar" onClick={() => setSelectedEntry(null)}>×</button>
             </div>
-            <dl className="finance-detail-grid">
-              <div><dt>Descrição</dt><dd>{selectedEntry.descricao}</dd></div>
-              <div><dt>Natureza</dt><dd>{selectedEntry.natureza === "RECEITA" ? "Receita" : "Despesa"}</dd></div>
-              <div><dt>Categoria</dt><dd>{categories[selectedEntry.categoria] ?? selectedEntry.categoria}</dd></div>
-              <div><dt>Cliente</dt><dd>{selectedEntry.cliente_nome}</dd></div>
-              <div><dt>Valor</dt><dd>{currency.format(selectedEntry.valor)}</dd></div>
-              <div><dt>Competência</dt><dd>{selectedEntry.competencia ? selectedEntry.competencia.slice(0, 7).split("-").reverse().join("/") : "—"}</dd></div>
-              <div><dt>Vencimento</dt><dd>{formatDate(selectedEntry.data_vencimento)}</dd></div>
-              <div><dt>Pagamento</dt><dd>{formatDate(selectedEntry.data_pagamento)}</dd></div>
-              <div><dt>Status</dt><dd>{statuses[selectedEntry.status] ?? selectedEntry.status}</dd></div>
-              <div><dt>Conta</dt><dd>{selectedEntry.conta_informada || accounts.find((account) => account.id === selectedEntry.conta_bancaria_id)?.nome || "—"}</dd></div>
-            </dl>
-            <div className="modal-actions"><button className="button button-secondary" onClick={() => setSelectedEntry(null)}>Fechar</button></div>
+            <div className="provider-form-grid">
+              <div className="provider-field"><span>Descrição</span><strong>{selectedEntry.descricao}</strong></div>
+              <div className="provider-field"><span>Natureza</span><strong>{selectedEntry.natureza === "RECEITA" ? "Receita" : "Despesa"}</strong></div>
+              <div className="provider-field"><span>Categoria</span><strong>{categories[selectedEntry.categoria] ?? selectedEntry.categoria}</strong></div>
+              <div className="provider-field"><span>Cliente</span><strong>{selectedEntry.cliente_nome}</strong></div>
+              <div className="provider-field"><span>Valor</span><strong>{currency.format(selectedEntry.valor)}</strong></div>
+              <div className="provider-field"><span>Competência</span><strong>{formatCompetence(selectedEntry.competencia)}</strong></div>
+              <div className="provider-field"><span>Vencimento</span><strong>{formatDate(selectedEntry.data_vencimento)}</strong></div>
+              <div className="provider-field"><span>Pagamento</span><strong>{formatDate(selectedEntry.data_pagamento)}</strong></div>
+              <div className="provider-field"><span>Status</span><strong>{statuses[selectedEntry.status] ?? selectedEntry.status}</strong></div>
+              <div className="provider-field"><span>Conta</span><strong>{accountLabel(selectedEntry)}</strong></div>
+            </div>
+            <div className="provider-form-actions"><button type="button" className="button button-secondary" onClick={() => setSelectedEntry(null)}>Fechar</button></div>
           </section>
         </div>
       )}

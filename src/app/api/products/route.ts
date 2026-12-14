@@ -41,7 +41,11 @@ export async function GET() {
       `select p.id, p.cadastro_cte_haras_id, p.nome, p.codigo, p.marca, p.fabricante, p.descricao,
               p.fornecedor_id, f.nome as fornecedor_nome,
               p.valor::text as valor, p.data_inicio::text as data_inicio,
-              p.data_fim::text as data_fim, c.nome as cadastro_nome, c.tipo_cadastro
+              p.data_fim::text as data_fim, c.nome as cadastro_nome, c.tipo_cadastro,
+              exists (
+                select 1 from public.equinos_produtos ep
+                where ep.produto_id = p.id and ep.tenant_id = p.tenant_id
+              ) as em_uso
        from public.produtos p
        join public.cadastros_cte_haras c on c.id = p.cadastro_cte_haras_id and c.tenant_id = p.tenant_id
        join public.fornecedores f on f.id = p.fornecedor_id and f.cadastro_cte_haras_id = p.cadastro_cte_haras_id and f.tenant_id = p.tenant_id
@@ -229,14 +233,19 @@ export async function DELETE(request: Request) {
     const target = await client.query(
       `select id from public.produtos p
        where p.id = $1 and p.tenant_id = $2 and p.cadastro_cte_haras_id = $3
-         and p.codigo = $4 and p.data_inicio > ${productTodaySql}
-         and p.data_fim = '9999-12-31'::date
-       for update`,
+         and p.codigo = $4
+         and not exists (
+           select 1 from public.produtos newer
+           where newer.tenant_id = p.tenant_id
+             and newer.cadastro_cte_haras_id = p.cadastro_cte_haras_id
+             and newer.codigo = p.codigo and newer.data_inicio > p.data_inicio
+         )
+       for update of p`,
       [body.id, user.tenant_id, user.cadastro_cte_haras_id, codigo],
     );
     if (!target.rowCount) {
       await client.query("rollback");
-      return Response.json({ error: "Produto não encontrado ou não disponível para exclusão." }, { status: 404 });
+      return Response.json({ error: "Somente a versão mais recente do produto pode ser excluída." }, { status: 404 });
     }
     const horseLinks = await client.query(
       `select 1 from public.equinos_produtos
@@ -246,7 +255,7 @@ export async function DELETE(request: Request) {
     );
     if (horseLinks.rowCount) {
       await client.query("rollback");
-      return Response.json({ error: "O produto está vinculado a um cavalo e não pode ser excluído." }, { status: 409 });
+      return Response.json({ error: "O produto está vinculado a um cavalo e não pode ser excluído. Remova o vínculo no cadastro do cavalo." }, { status: 409 });
     }
     await client.query("delete from public.produtos where id = $1", [body.id]);
     const remaining = await client.query<{ id: string }>(

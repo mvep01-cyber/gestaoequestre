@@ -96,6 +96,7 @@ type BillingOwner = {
   numero_socio_abccmm: number | null;
   data_inicio: string | null;
   data_fim: string | null;
+  em_uso?: boolean;
 };
 
 type CteHarasRegistration = BillingOwner & {
@@ -585,7 +586,15 @@ export default async function DashboardPage({
   const clientsSelect = `select id, nome, telefone_whatsapp, documento, cpf, rg,
                                 data_nascimento::text as data_nascimento, idade, profissao,
                                 endereco_completo, numero_socio_abccmm,
-                                data_inicio::text as data_inicio, data_fim::text as data_fim
+                                data_inicio::text as data_inicio, data_fim::text as data_fim,
+                                (exists (select 1 from public.equinos e
+                                         where e.proprietario_id = proprietarios.id
+                                           and e.excluido_em is null)
+                                 or exists (select 1 from public.contratos_vendas cv
+                                            where cv.comprador_id = proprietarios.id)
+                                 or exists (select 1 from public.financeiro_lancamentos fl
+                                            where fl.proprietario_id = proprietarios.id
+                                              and fl.excluido_em is null)) as em_uso
                          from public.proprietarios`;
   const ownerResultQuery =
     user.perfil === "ADMIN"

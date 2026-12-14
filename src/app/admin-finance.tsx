@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { limitFinanceDescription } from "@/lib/finance-description";
 import { Plus, Wallet, X } from "lucide-react";
 
 export type AdminFinanceEntry = {
@@ -359,7 +360,7 @@ export function AdminFinance({
           <section className="modal-card client-modal-card" role="dialog" aria-modal="true" aria-labelledby="admin-entry-title">
             <div className="modal-heading"><h2 id="admin-entry-title">{entryForm.id ? "Alterar lançamento" : "Novo lançamento"}</h2><button className="icon-button" aria-label="Fechar" disabled={saving} onClick={() => setEntryForm(null)}><X size={22} /></button></div>
             <form className="client-form" onSubmit={(event) => void saveEntry(event)}>
-              <label htmlFor="admin-entry-description">Descrição</label><input id="admin-entry-description" required maxLength={entryForm.id ? 200 : 30} value={entryForm.description} onChange={(event) => setEntryForm({ ...entryForm, description: event.target.value })} />
+              <label htmlFor="admin-entry-description">Descrição</label><input id="admin-entry-description" required value={entryForm.description} onChange={(event) => setEntryForm({ ...entryForm, description: limitFinanceDescription(event.target.value) })} />
               <label htmlFor="admin-entry-nature">Natureza</label><select id="admin-entry-nature" value={entryForm.nature} onChange={(event) => setEntryForm({ ...entryForm, nature: event.target.value === "DESPESA" ? "DESPESA" : "RECEITA" })}><option value="RECEITA">Receita</option><option value="DESPESA">Despesa</option></select>
               <label htmlFor="admin-entry-category">Categoria</label><select id="admin-entry-category" value={entryForm.category} onChange={(event) => setEntryForm({ ...entryForm, category: event.target.value })}>{Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
               <label htmlFor="admin-entry-amount">Valor (R$)</label><input id="admin-entry-amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value={entryForm.amount} onChange={(event) => setEntryForm({ ...entryForm, amount: event.target.value })} />

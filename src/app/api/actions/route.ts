@@ -3,6 +3,7 @@ import { isValidCpf } from "@/lib/brazilian-documents";
 import { getPool } from "@/lib/db";
 import { removeStoredFile } from "@/lib/cte-haras-logo";
 import { productTodaySql } from "@/lib/product-dates";
+import { FINANCE_DESCRIPTION_ERROR, exceedsFinanceDescriptionLimit } from "@/lib/finance-description";
 import { isSameOrigin } from "@/lib/request-security";
 import { isHttpUrl } from "@/lib/url";
 import { hash } from "bcryptjs";
@@ -54,6 +55,7 @@ const clientAccountActions = new Set([
   "deleteHorse",
   "createClient",
   "updateClient",
+  "deleteClient",
   "createFinanceAccount",
   "createFinanceEntry",
   "updateFinanceEntry",
@@ -105,6 +107,38 @@ async function resolveClientRegistrationId(
     [value, tenantId],
   );
   return result.rows[0]?.id ?? null;
+}
+
+const clientDuplicateMessage =
+  "Já existe um cliente cadastrado com este CPF/CNPJ para este CTE/Haras.";
+
+// CPF/CNPJ duplicado só é barrado dentro do mesmo CTE/Haras (tenant + login criador).
+async function clientDocumentExists(
+  pool: ReturnType<typeof getPool>,
+  tenantId: string | null,
+  creatorId: string,
+  fields: { cpf: string; documento: string },
+  excludeId: string | null,
+): Promise<boolean> {
+  const keys = [fields.cpf, fields.documento]
+    .map((value) => value.replace(/[^0-9a-z]/gi, "").toUpperCase())
+    .filter(Boolean);
+  if (!tenantId || !keys.length) {
+    return false;
+  }
+  const result = await pool.query(
+    `select 1
+     from public.proprietarios
+     where tenant_id = $1 and criado_por = $2
+       and ($4::uuid is null or id <> $4::uuid)
+       and (
+         upper(regexp_replace(coalesce(cpf, ''), '[^0-9A-Za-z]', '', 'g')) = any($3::text[])
+         or upper(regexp_replace(coalesce(documento, ''), '[^0-9A-Za-z]', '', 'g')) = any($3::text[])
+       )
+     limit 1`,
+    [tenantId, creatorId, keys, excludeId],
+  );
+  return Boolean(result.rowCount);
 }
 
 function isDateOnly(value: unknown): value is string {
@@ -1465,6 +1499,9 @@ export async function POST(request: Request) {
         }
         const clientId = body.clientId;
         const descricao = sanitizeText(body.description, 200);
+        if (descricao && exceedsFinanceDescriptionLimit(descricao)) {
+          return errorResponse(FINANCE_DESCRIPTION_ERROR, 400);
+        }
         const natureza = body.nature;
         const categoria = body.category;
         const valor = parseMoney(body.amount);
@@ -1563,6 +1600,18 @@ export async function POST(request: Request) {
         }
         const clientId = body.clientId;
         const descricao = sanitizeText(body.description, 200);
+        if (descricao && exceedsFinanceDescriptionLimit(descricao) && isUuid(body.id)) {
+          const current = await pool.query<{ descricao: string }>(
+            `select descricao from public.financeiro_lancamentos
+             where id = $1 and tenant_id = $2 and criado_por = $3 and excluido_em is null`,
+            [body.id, tenantId, user.id],
+          );
+          if (current.rows[0]?.descricao !== descricao) {
+            return errorResponse(FINANCE_DESCRIPTION_ERROR, 400);
+          }
+        } else if (descricao && exceedsFinanceDescriptionLimit(descricao)) {
+          return errorResponse(FINANCE_DESCRIPTION_ERROR, 400);
+        }
         const natureza = body.nature;
         const categoria = body.category;
         const valor = parseMoney(body.amount);
@@ -2142,6 +2191,12 @@ export async function POST(request: Request) {
         if (user.perfil === "ADMIN" && !registrationId) {
           return errorResponse("Selecione um CTE/Haras válido.", 400);
         }
+        if (
+          user.perfil !== "ADMIN" &&
+          (await clientDocumentExists(pool, tenantId, user.id, fields, null))
+        ) {
+          return errorResponse(clientDuplicateMessage, 409);
+        }
 
         const result = await pool.query(
           `insert into public.proprietarios (
@@ -2192,6 +2247,26 @@ export async function POST(request: Request) {
           : null;
         if (user.perfil === "ADMIN" && !registrationId) {
           return errorResponse("Selecione um CTE/Haras válido.", 400);
+        }
+        if (user.perfil !== "ADMIN") {
+          const current = await pool.query<{ cpf: string | null; documento: string | null }>(
+            `select cpf, documento from public.proprietarios
+             where id = $1 and tenant_id = $2 and criado_por = $3`,
+            [body.id, tenantId, user.id],
+          );
+          const normalize = (value: string | null) =>
+            (value ?? "").replace(/[^0-9a-z]/gi, "").toUpperCase();
+          const stored = current.rows[0];
+          const changed = {
+            cpf: !stored || normalize(stored.cpf) !== normalize(fields.cpf) ? fields.cpf : "",
+            documento:
+              !stored || normalize(stored.documento) !== normalize(fields.documento)
+                ? fields.documento
+                : "",
+          };
+          if (await clientDocumentExists(pool, tenantId, user.id, changed, body.id)) {
+            return errorResponse(clientDuplicateMessage, 409);
+          }
         }
 
         const result = await pool.query(
@@ -2347,22 +2422,64 @@ export async function POST(request: Request) {
       }
 
       case "deleteClient": {
-        if (!isManager || !hasTenant) {
-          return errorResponse("Somente administradores podem remover clientes.", 403);
+        if (!canManageClients || (!isManager && !isClientAccount)) {
+          return errorResponse("Ação permitida somente a usuários vinculados a um centro.", 403);
         }
         if (!isUuid(body.id)) {
           return errorResponse("Cliente inválido.", 400);
         }
-        const result = await pool.query(
-          `delete from public.proprietarios
-           where id = $1 and tenant_id = $2
-           returning id`,
-          [body.id, tenantId],
-        );
-        if (!result.rowCount) {
-          return errorResponse("Cliente não encontrado.", 404);
+        const creatorScope = isManager ? null : user.id;
+        const db = await pool.connect();
+        try {
+          await db.query("begin");
+          const target = await db.query(
+            `select id from public.proprietarios
+             where id = $1 and tenant_id = $2 and ($3::uuid is null or criado_por = $3::uuid)
+             for update`,
+            [body.id, tenantId, creatorScope],
+          );
+          if (!target.rowCount) {
+            await db.query("rollback");
+            return errorResponse("Cliente não encontrado.", 404);
+          }
+          // Cavalos e lançamentos já excluídos (histórico) não impedem a exclusão do cliente.
+          const inUse = await db.query(
+            `select
+               exists (select 1 from public.equinos where proprietario_id = $1 and excluido_em is null)
+               or exists (select 1 from public.contratos_vendas where comprador_id = $1)
+               or exists (select 1 from public.financeiro_lancamentos
+                          where proprietario_id = $1 and excluido_em is null) as em_uso`,
+            [body.id],
+          );
+          if (inUse.rows[0].em_uso) {
+            await db.query("rollback");
+            return errorResponse("Cliente vinculado a cavalo, contrato ou lançamento financeiro. Não pode ser excluído.", 409);
+          }
+          await db.query(
+            `update public.equinos set proprietario_id = null
+             where proprietario_id = $1 and tenant_id = $2`,
+            [body.id, tenantId],
+          );
+          await db.query(
+            `delete from public.financeiro_lancamentos
+             where proprietario_id = $1 and tenant_id = $2 and excluido_em is not null`,
+            [body.id, tenantId],
+          );
+          await db.query(
+            "delete from public.proprietarios where id = $1 and tenant_id = $2",
+            [body.id, tenantId],
+          );
+          await db.query("commit");
+          return Response.json({ deleted: true });
+        } catch (error) {
+          await db.query("rollback").catch(() => undefined);
+          if (isRecord(error) && error.code === "23503") {
+            return errorResponse("Cliente vinculado a outros registros do histórico. Não pode ser excluído.", 409);
+          }
+          throw error;
+        } finally {
+          db.release();
         }
-        return Response.json({ deleted: true });
       }
 
       case "createCteHarasRegistration": {
