@@ -342,7 +342,6 @@ export function CteHarasFinance({
             issuer={{ ...statementIssuer, pixKey: accounts.find((account) => account.chave_pix)?.chave_pix ?? null }}
             parties={statementClients}
             entries={entries
-              .filter((entry) => entry.natureza === "RECEITA")
               .map((entry) => ({
                 id: entry.id,
                 partyId: entry.proprietario_id,

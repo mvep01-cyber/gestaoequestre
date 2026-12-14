@@ -274,7 +274,7 @@ export function ClientStatement({
             </div>
 
             {!party ? (
-              <p className="statement-none">Não há lançamentos de receita para gerar resumo.</p>
+              <p className="statement-none">Não há lançamentos para gerar resumo.</p>
             ) : (
               <div className="statement-body">
                 <div className="statement-filters">
