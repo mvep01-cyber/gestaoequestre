@@ -147,6 +147,7 @@ type FinanceEntry = {
   id: string;
   proprietario_id: string;
   cliente_nome: string;
+  equino_nome?: string | null;
   descricao: string;
   valor: number;
   competencia: string | null;
@@ -221,7 +222,14 @@ type DashboardProps = {
   demo: boolean;
   role: string;
   clientRegistrationType?: "CTE" | "HARAS" | null;
-  clientRegistration?: { id: string; nome: string; logoUrl?: string | null };
+  clientRegistration?: {
+    id: string;
+    nome: string;
+    logoUrl?: string | null;
+    documento?: string | null;
+    endereco?: string | null;
+    telefone?: string | null;
+  };
   globalAdmin?: boolean;
   selectedTenantId?: string;
   adminFinanceConfigured?: boolean;
@@ -2568,6 +2576,20 @@ export function Dashboard({
         accounts={pixAccounts}
         clients={clients.map((client) => ({ id: client.id, nome: client.nome }))}
         action={postDashboardAction}
+        statementIssuer={{
+          name: clientRegistration?.nome ?? tenantName,
+          document: clientRegistration?.documento,
+          address: clientRegistration?.endereco,
+          phone: clientRegistration?.telefone,
+          logoUrl: clientRegistration?.logoUrl,
+        }}
+        statementClients={clients.map((client) => ({
+          id: client.id,
+          name: client.nome,
+          document: [client.cpf && `CPF ${client.cpf}`, client.documento && client.documento !== client.cpf && `Doc. ${client.documento}`]
+            .filter(Boolean).join(" · ") || null,
+          phone: client.telefone_whatsapp,
+        }))}
         billing={(
           <section className="panel module-panel admin-finance-billing">
             <div className="finance-billing">
@@ -2815,6 +2837,17 @@ export function Dashboard({
             accounts={pixAccounts}
             tenants={managedTenants}
             registrations={adminFinanceRegistrations}
+            statementParties={[
+              ...cteHarasRegistrations.map((registration) => ({
+                id: registration.id,
+                name: registration.nome,
+                document: [registration.cpf && `CPF ${registration.cpf}`, registration.documento && registration.documento !== registration.cpf && `Doc. ${registration.documento}`]
+                  .filter(Boolean).join(" · ") || null,
+                phone: registration.telefone_whatsapp,
+                email: registration.login_email,
+              })),
+              ...managedTenants.map((tenant) => ({ id: `tenant:${tenant.id}`, name: tenant.nome })),
+            ]}
           />
         ) : renderFinance();
       case "admin":

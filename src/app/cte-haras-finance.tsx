@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { limitFinanceDescription } from "@/lib/finance-description";
+import { ClientStatement, type StatementIssuer, type StatementParty } from "./client-statement";
 
 type FinanceClient = { id: string; nome: string };
 type FinanceAccount = {
@@ -16,6 +17,7 @@ type FinanceEntry = {
   id: string;
   proprietario_id: string;
   cliente_nome: string;
+  equino_nome?: string | null;
   descricao: string;
   valor: number;
   competencia: string | null;
@@ -91,6 +93,8 @@ export function CteHarasFinance({
   clients,
   action,
   billing,
+  statementIssuer,
+  statementClients = [],
 }: {
   demo: boolean;
   entries: FinanceEntry[];
@@ -98,6 +102,8 @@ export function CteHarasFinance({
   clients: FinanceClient[];
   action: (name: string, fields?: Record<string, unknown>) => Promise<unknown>;
   billing?: ReactNode;
+  statementIssuer: StatementIssuer;
+  statementClients?: StatementParty[];
 }) {
   const router = useRouter();
   const entries = initialEntries;
@@ -332,6 +338,23 @@ export function CteHarasFinance({
       <div className="provider-toolbar">
         <input className="provider-search" type="search" placeholder="Buscar lançamento" aria-label="Buscar lançamento" value={search} onChange={(event) => setSearch(event.target.value)} />
         <div className="cte-finance-actions">
+          <ClientStatement
+            issuer={{ ...statementIssuer, pixKey: accounts.find((account) => account.chave_pix)?.chave_pix ?? null }}
+            parties={statementClients}
+            entries={entries
+              .filter((entry) => entry.natureza === "RECEITA")
+              .map((entry) => ({
+                id: entry.id,
+                partyId: entry.proprietario_id,
+                description: entry.descricao,
+                group: entry.equino_nome ?? null,
+                category: categories[entry.categoria] ?? entry.categoria,
+                amount: entry.valor,
+                dueDate: entry.data_vencimento,
+                paymentDate: entry.data_pagamento,
+                status: entry.status,
+              }))}
+          />
           <button className="button button-secondary" onClick={exportCsv}>Exportar CSV</button>
           <button className="button button-secondary" disabled={saving || demo} onClick={() => {
             setFeedback("");

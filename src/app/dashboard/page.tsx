@@ -117,6 +117,7 @@ type FinanceEntry = {
   id: string;
   proprietario_id: string;
   cliente_nome: string;
+  equino_nome: string | null;
   descricao: string;
   valor: number;
   competencia: string | null;
@@ -488,7 +489,7 @@ export default async function DashboardPage({
         [user.tenant_id, user.id],
       ),
       pool.query<FinanceEntry>(
-        `select f.id, f.proprietario_id, p.nome as cliente_nome,
+        `select f.id, f.proprietario_id, p.nome as cliente_nome, eq.nome as equino_nome,
                 f.descricao, f.valor::double precision as valor,
                 f.data_vencimento::text as data_vencimento,
                 f.competencia::text as competencia, f.data_pagamento::text as data_pagamento,
@@ -499,6 +500,8 @@ export default async function DashboardPage({
          join public.proprietarios as p
            on p.id = f.proprietario_id and p.tenant_id = f.tenant_id
               and p.criado_por = f.criado_por
+         left join public.equinos as eq
+           on eq.id = f.equino_id and eq.tenant_id = f.tenant_id
          left join lateral (
            select a.id, a.nome_original
            from public.arquivos as a
@@ -535,6 +538,17 @@ export default async function DashboardPage({
     const clientLogoUrl = user.tenant_id
       ? (await loadLogoUrls(pool, user.tenant_id)).get(user.cadastro_cte_haras_id) ?? null
       : null;
+    const issuerResult = await pool.query<{
+      documento: string | null;
+      endereco_completo: string | null;
+      telefone_whatsapp: string | null;
+    }>(
+      `select documento, endereco_completo, telefone_whatsapp
+       from public.cadastros_cte_haras
+       where id = $1 and tenant_id = $2`,
+      [user.cadastro_cte_haras_id, user.tenant_id],
+    );
+    const issuer = issuerResult.rows[0];
 
     return (
       <Dashboard
@@ -545,6 +559,9 @@ export default async function DashboardPage({
           id: user.cadastro_cte_haras_id,
           nome: user.cadastro_cte_haras_nome,
           logoUrl: clientLogoUrl,
+          documento: issuer?.documento ?? null,
+          endereco: issuer?.endereco_completo ?? null,
+          telefone: issuer?.telefone_whatsapp ?? null,
         }}
         plan={tenantPlan}
         tenantName={tenantName}

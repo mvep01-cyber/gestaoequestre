@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { limitFinanceDescription } from "@/lib/finance-description";
+import { ClientStatement, type StatementParty } from "./client-statement";
 import { Plus, Wallet, X } from "lucide-react";
 
 export type AdminFinanceEntry = {
@@ -25,7 +26,7 @@ export type AdminFinanceEntry = {
   status: string;
 };
 
-type Account = { id: string; nome: string; saldo_atual: number };
+type Account = { id: string; nome: string; saldo_atual: number; chave_pix?: string | null };
 type Tenant = { id: string; nome: string; plano: string };
 export type AdminFinanceRegistration = {
   id: string;
@@ -124,8 +125,10 @@ export function AdminFinance({
   needsMigration,
   demo,
   entries,
+  accounts,
   tenants,
   registrations,
+  statementParties = [],
 }: {
   configured: boolean;
   needsMigration: boolean;
@@ -134,6 +137,7 @@ export function AdminFinance({
   accounts: Account[];
   tenants: Tenant[];
   registrations: AdminFinanceRegistration[];
+  statementParties?: StatementParty[];
 }) {
   const router = useRouter();
   const [competence, setCompetence] = useState("");
@@ -296,6 +300,26 @@ export function AdminFinance({
           <button className="button button-primary" disabled={saving} onClick={() => { setFeedback(""); setEntryForm(emptyEntry); }}><Plus size={19} /> Novo lançamento</button>
           <button className="button button-secondary" disabled={saving} onClick={() => { setFeedback(""); setShowAccountForm(true); }}><Plus size={19} /> Nova conta</button>
           <button className="button button-secondary" onClick={exportCsv}>Exportar CSV</button>
+          <ClientStatement
+            partyLabel="CTE/Haras"
+            issuer={{ name: "Campo Vivo", pixKey: accounts.find((account) => account.chave_pix)?.chave_pix ?? null }}
+            parties={statementParties}
+            entries={entries.flatMap((entry) => {
+              const partyId = entry.cadastro_cte_haras_id ?? (entry.tenant_id ? `tenant:${entry.tenant_id}` : null);
+              if (!partyId || entry.natureza !== "RECEITA" || entry.status === "CANCELADO") return [];
+              return [{
+                id: entry.id,
+                partyId,
+                description: entry.descricao,
+                group: null,
+                category: categoryLabels[entry.categoria] ?? entry.categoria,
+                amount: entry.valor,
+                dueDate: entry.data_vencimento,
+                paymentDate: entry.data_pagamento,
+                status: entry.status,
+              }];
+            })}
+          />
         </div>
         <div className="admin-finance-filters">
           <label>Competência<input type="month" value={competence} onChange={(event) => setCompetence(event.target.value)} /></label>
